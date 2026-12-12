@@ -1,0 +1,25 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+node_modules/
+.build/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+*.log
+.env
+.env.*
+
+# 教材、录音和模型保留在本地。
+JourneyToTheWest/
+*.pdf
+*.mp3
+*.wav
+*.m4a
+*.zip
+*.pickle
+*.pt
+!EnglishShelfWeb/tests/fixtures/series-a.zip
+!EnglishShelfWeb/tests/fixtures/series-b.zip
