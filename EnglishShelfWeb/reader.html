@@ -151,6 +151,13 @@ const cfg=()=>data.prefs[m], save=()=>localStorage.setItem(key,JSON.stringify({.
 let ctx, decoded, node, offset=0, since=0, rate=1, idx=0
 const segmented=()=>m===2&&cfg().unit===1&&lines[j].length>0
 const sentence=()=>lines[j][idx]
+function clipBounds(){
+ const rows=lines[j],s=sentence(),prev=rows[idx-1],next=rows[idx+1]
+ return {
+  start:Math.max(0,s.start-.12,prev?(prev.end+s.start)/2:0),
+  end:Math.min(next?(s.end+next.start)/2:Infinity,s.end+.22)
+ }
+}
 function stopClip(){
  if(!node)return
  offset+=(ctx.currentTime-since)*rate
@@ -169,7 +176,7 @@ async function playClip(token){
   if(lines[j].at(-1).end>buffer.duration+0.02){
     phase='invalid';pause();return
   }
-  const {start,end}=sentence()
+  const {start,end:limit}=clipBounds(),end=Math.min(buffer.duration,limit)
   node=ctx.createBufferSource()
   node.buffer=buffer
   node.connect(ctx.destination)
@@ -178,7 +185,7 @@ async function playClip(token){
    if(token!==stamp)return
    node=null;offset=0
    if(phase==='compare')practice()
-   else wait('speak',(end-start)*cfg().factor)
+   else wait('speak',(sentence().end-sentence().start)*cfg().factor)
   }
   since=ctx.currentTime
   node.start(0,start+offset,Math.max(0,end-start-offset))
@@ -309,14 +316,14 @@ if(n===4)data.back=m
 timer=0;modal.close();let old=issue
 if(keep&&segmented()){
  a.src=pageURL
- a.currentTime=sentence().start+offset
+ a.currentTime=clipBounds().start+offset
 }
 if(!keep)reset()
 issue=old;m=n;round=1;
 if(keep&&segmented()){
  idx=lines[j].findIndex(s=>s.end>a.currentTime)
  if(idx<0)idx=lines[j].length-1
- offset=a.currentTime>=sentence().end?0:Math.max(0,a.currentTime-sentence().start)
+ offset=a.currentTime>=clipBounds().end?0:Math.max(0,a.currentTime-clipBounds().start)
 }left=0;phase=keep?'voice':'ready';save()
 if(keep&&resume)start();else paint()
 }
