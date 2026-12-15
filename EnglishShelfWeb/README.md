@@ -1,6 +1,6 @@
 # EnglishShelfWeb
 
-**v13**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](教材包规范.md)。左上角返回书架，右上角进入当前教材目录。更新已有安装时，联网打开，等更新提示后关闭再重开。编辑 reader.html、shelf.css 或 JS 后运行 `node build.cjs` 同步单文件页面，并递增 sw.js 缓存版本。
+**v15**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，双指缩放 PDF。跟读默认不再听一次，自动进入下一页，不连续播放下一集。更新已有安装时，联网打开，等更新提示后关闭再重开。编辑 reader.html、shelf.css 或 JS 后运行 `node build.cjs` 同步单文件页面，递增 sw.js 缓存版本，再复制英语书架.html 和 sw.js 到仓库根目录的 docs 发布。
 
 离线英语教材阅读 Web App，面向 iPad Safari 和添加到主屏幕后的独立 Web App。教材包是 ZIP；教材目录、剧集 PDF、逐页 MP3 和阅读进度保存在 IndexedDB。
 

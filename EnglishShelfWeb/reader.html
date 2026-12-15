@@ -46,22 +46,19 @@ article b{font-size:3.6cqw;padding:1cqw;line-height:1.15}
 .tall .line{padding:1.4cqw}
 #status{min-height:72px;flex:none;flex-wrap:wrap}
 #hint{display:none}
-.zoom main{touch-action:pan-x pan-y}
 @media(orientation:landscape) and (min-width:900px){
 .tall #reader{flex-direction:row;justify-content:center;gap:2vw}
 .tall main{height:calc(100% - 24px);flex:none;width: min(54vw, calc((100dvh - 170px)*.70707))}
 .tall #panel{width:36vw;max-width:440px}
 .tall #status{padding:16px 0;gap:12px;line-height:1.6}
-.tall.zoom main{width:58vw}
 }
 @media(orientation:portrait){
 .wide #reader{justify-content:center}
 .wide main{flex:none;height:calc((100vw - 28px)*.70707);max-height:60dvh}
-.wide.zoom main{flex:1;max-height:none}
 .wide #panel{width:100%}
 }
 @media(orientation:landscape) and (min-width:900px){.tall #hint{display:block}}
-@media(orientation:portrait){.wide:not(.zoom) #hint{display:block;max-width:90%;margin:10px auto}}
+@media(orientation:portrait){.wide #hint{display:block;max-width:90%;margin:10px auto}}
 #hint{background:#fffefa;padding:20px;border-radius:24px;box-shadow:0 4px #efdeb7;text-align:center;color:#136d68}
 #hint b{display:block;font-size:clamp(20px,2.6vw,32px);margin-top:10px;color:#374569}
 #hint .line{font-size:20px;min-height:44px;padding:8px}
@@ -81,30 +78,20 @@ header b{max-width:36vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsi
 .tall #status{max-height:38vh}
 .tall #status button:first-child,.tall #status button:last-child{flex-shrink:0}
 #hint{user-select:none}
-#topbar{justify-content:flex-start;gap:clamp(14px,1.6vw,24px);padding:10px clamp(14px,2vw,28px)}
-#topbar button{flex:none;white-space:nowrap}
-#topbar b{display:block;min-width:0;max-width:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#topbar{display:grid;grid-template-columns:1fr minmax(0,3fr) 1fr;gap:8px;padding:8px clamp(10px,2vw,28px)}
+#topbar button{white-space:nowrap;justify-self:start}
+#topbar button:last-child{justify-self:end}
+#topbar .chapter{min-width:0;text-align:center;line-height:1.35}
+#topbar b{display:block;max-width:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #topbar b:before{content:none}
-#topbar span{flex:none;margin-right:auto;font-size:15px;color:#52667d;white-space:nowrap}
-@media(max-width:680px){
- #topbar{gap:10px;padding:8px 10px;flex-wrap:nowrap}
- #topbar b{display:none}
- #topbar button{padding:0 9px;gap:2px}
- #topbar span{font-size:13px}
+#topbar span{display:block;font-size:14px;color:#52667d;font-variant-numeric:tabular-nums}
+@media(max-width:600px){
+ #topbar{grid-template-columns:70px minmax(0,1fr) 70px;flex-wrap:nowrap}
+ #topbar button{padding:0 8px;gap:0}
 }
-@media(max-width:425px){
- #topbar{gap:7px;padding-inline:6px;font-size:13px}
- #topbar button{padding:0 6px}
- #topbar button svg{display:none}
-}
-#topbar{position:relative}
-#topbar span{position:absolute;left:50%;transform:translateX(-50%);margin:0;font-variant-numeric:tabular-nums}
-#topbar span+button{margin-left:auto}
-#topbar b{max-width:calc(50% - 187px)}
 footer{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:10px}
 footer>.row:first-child{justify-self:start}
 footer>.row:last-child{justify-self:end}
-footer>button:only-child{grid-column:2}
 main:has(.listen){display:grid;place-items:center}
 .listen{overflow-wrap:anywhere}
 .listen img{display:block;margin:0 auto 14px}
@@ -119,11 +106,6 @@ main:has(.listen){display:grid;place-items:center}
  footer>.row:first-child{grid-row:2}
  footer>.row:last-child{grid-row:2}
  footer>button:only-child{grid-column:1/-1}
-}
-@media(max-width:520px){
- #topbar{display:grid;grid-template-columns:1fr auto auto auto;row-gap:4px}
- #topbar span{position:static;transform:none;grid-row:2;grid-column:1/-1;text-align:center}
- #topbar button:first-child{justify-self:start}
 }
 @media(min-width:900px) and (max-height:750px){
  dialog{padding:10px 20px;max-height:calc(100dvh - 16px)}
@@ -156,9 +138,14 @@ const names=['自主阅读','自动阅读','跟读练习','循环复读','纯听
 const paths=['M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21','M6 4V20L20 12Z','M2 10V14M7 6V18M12 2V22M17 6V18M22 10V14','M4 11V9Q4 5 9 5H20L16 1M20 13V15Q20 19 15 19H4L8 23','M3 15V11A9 9 0 0 1 21 11V19H16V12H21M3 12H8V19H3Z','M8 5V19M16 5V19','M15 5L8 12L15 19','M9 5L16 12L9 19','M4 9A9 9 0 1 1 4 16M4 3V9H10','M4 4L20 20M20 4L4 20']
 const icon=n=>'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[n]+'"/></svg>'
 const btn=(txt,fn,on=false,n=-1,label='')=>'<button '+(label?'aria-label="'+label+'"':'')+' class="'+(on?'on':'')+'" onclick="'+fn+'">'+(n>=0?icon(n):'')+txt+'</button>'
-const defaults=()=>[{speed:1},{speed:1,gap:1,next:1,chain:0},{speed:1,gap:1,next:1,chain:0,unit:1,factor:1.5,count:1,echo:1},{speed:1,gap:1,count:3,next:0},{speed:1,gap:1,count:1,next:1,chain:1}]
+const defaults=()=>[{speed:1},{speed:1,gap:1,next:1,chain:0},{speed:1,gap:1,next:1,chain:0,unit:1,factor:1.5,count:1,echo:0},{speed:1,gap:1,count:3,next:0},{speed:1,gap:1,count:1,next:1,chain:1}]
 const key='EnglishShelf.preferences.v12', data=JSON.parse(localStorage.getItem(key)||'null')||{m:0,back:0,j:0,prefs:defaults()}
-let j=0,{m}=data,a=new Audio(),run=false,phase='ready',round=1,left=0,total=0,timer=host.timer,issue='',resume=false,stamp=0,hideAt=0
+if(!data.followDefaultsV15){
+ Object.assign(data.prefs[2],{echo:0,next:1,chain:0})
+ data.followDefaultsV15=true
+ localStorage.setItem(key,JSON.stringify(data))
+}
+let j=0,{m}=data,a=new Audio(),run=false,phase='ready',round=1,left=0,total=0,timer=host.timer,issue='',resume=false,stamp=0
 const cfg=()=>data.prefs[m], save=()=>localStorage.setItem(key,JSON.stringify({...data,m})),end=()=>j===source.pdf.numPages-1
 let ctx, decoded, node, offset=0, since=0, rate=1, idx=0
 const segmented=()=>m===2&&cfg().unit===1&&lines[j].length>0
@@ -214,7 +201,7 @@ a.play().catch(e=>{if(stamp===token){phase=e.name==='NotAllowedError'?'block':'b
 }
 function start(){
 if(phase==='ready')phase='voice'
-run=true;hideAt=performance.now()+4200
+run=true
 if(issue==='missing'||issue==='empty'){
  if(issue==='missing'&&cfg().next){if(phase!=='missing')wait('missing',2)}
  else run=false
@@ -302,7 +289,8 @@ function draw(paper,w){
  if(!sheet||!canvas||drawing===key)return
  drawing=key
  task?.cancel()
- const scale=Math.min(devicePixelRatio,2)*w/sheet.getViewport({scale:1}).width
+ const native=sheet.getViewport({scale:1})
+ const scale=Math.min(Math.min(devicePixelRatio,2)*w/native.width,Math.sqrt(12000000/(native.width*native.height)))
  const viewport=sheet.getViewport({scale})
  canvas.width=Math.ceil(viewport.width)
  canvas.height=Math.ceil(viewport.height)
@@ -331,29 +319,28 @@ if(keep&&segmented()){
 }left=0;phase=keep?'voice':'ready';save()
 if(keep&&resume)start();else paint()
 }
-let tall=false,zoom=false
+let tall=false,zoom=1
 function fit(){
  const paper=$('article')
  if(!paper||phase==="loading")return
  if(!sheet||!stage.clientWidth||!stage.clientHeight)return
  const v=sheet.getViewport({scale:1}),ratio=v.width/v.height
- const w=Math.min(stage.clientWidth,stage.clientHeight*ratio)*(zoom?1.65:1)
- draw(paper,w)
+ const w=Math.min(stage.clientWidth,stage.clientHeight*ratio)*zoom
+ if(!pinch)draw(paper,w)
  paper.style.width=w+'px'
  paper.style.height=w/ratio+'px'
  paper.style.marginTop=Math.max(0,(stage.clientHeight-w/ratio)/2)+'px'
 }
 new ResizeObserver(fit).observe(stage)
 function layout(){
- document.body.className=m===4?'':(tall?'tall':'wide')+(zoom?' zoom':'')
+ document.body.className=m===4?'':(tall?'tall':'wide')
  fit()
 }
-function magnify(){zoom=!zoom;paint();stage.scrollLeft=(stage.scrollWidth-stage.clientWidth)/2;stage.scrollTop=0}
 function paint(){
 let c=cfg(),listen=m===4
-$('#topbar').innerHTML=btn('返回',"leave('home')",false,6)+'<b>'+host.title+'</b><span>第 '+(j+1)+' / '+source.pdf.numPages+' 页</span>'+(listen?'':btn(zoom?'整页':'放大','magnify()',zoom))+btn('设置',"show('settings')")+btn('目录',"leave('directory')")
+$('#topbar').innerHTML=btn('返回',"leave('directory')",false,6)+'<div class="chapter"><b>'+host.title+'</b><span>第 '+(j+1)+' / '+source.pdf.numPages+' 页</span></div>'+btn('设置',"show('settings')")
 if(stage.dataset.id!==j+'-'+listen){
- zoom=false;stage.scrollTop=stage.scrollLeft=0;stage.dataset.id=j+'-'+listen
+ pinch=null;touch=null;clearTimeout(hold);zoom=1;stage.style.touchAction="pan-y";stage.scrollTop=stage.scrollLeft=0;stage.dataset.id=j+'-'+listen
  drawing=''
  stage.innerHTML=listen?'<div class="listen">'+(host.cover?'<img alt="本册封面" src="'+host.cover+'">':'<div class="fox">🦊</div>')+'<h2>'+host.title+'</h2><p>'+host.series+' · 第 '+host.number+' 集</p><progress max="1" value="0"></progress></div>':'<article><canvas></canvas></article>'
 }
@@ -382,7 +369,7 @@ bar.querySelector('[aria-label="上一页"]').disabled=j===0
 bar.querySelector('[aria-label="重新播放"]').disabled=!!issue
 bar.querySelector('.play').disabled=issue==='empty'||issue==='missing'&&!c.next
 if(phase==='invalid')bar.querySelector('.play').disabled=true
-if(phase==='loading')document.querySelectorAll('footer button,header button:not(:first-child):not(:last-child)').forEach(b=>b.disabled=true)
+if(phase==='loading')document.querySelectorAll('footer button,header button:last-child').forEach(b=>b.disabled=true)
 update()
 }
 function clock(){return timer===-1?'本集结束':timer?Math.ceil(timer/60)+' 分钟':'定时'}
@@ -396,7 +383,6 @@ let now=performance.now(),dt=(now-last)/1000;last=now
 if(!run)return
 if(timer>0){let prev=clock();timer=Math.max(0,timer-dt);if(!timer)return pause();if(clock()!==prev)paint()}
 if(left){left=Math.max(0,left-dt);if(!left)return advance()}
-if(now>hideAt&&!zoom&&m!==2&&m!==4&&phase==='voice'&&!issue){bar.innerHTML=btn('显示控制栏','hideAt=performance.now()+4200;paint()');hideAt=Infinity}
 update()
 },50)
 function closePanel(){modal.close();if(resume)start();else paint()}
@@ -424,7 +410,8 @@ if(m===2){
 if(c.count)opt('count',m===2?(c.unit?'每句练习轮数':'每页练习轮数'):'每页播放次数',m===2?[1,2,3]:m===3?[2,3,5,-1]:[1,2,3,5])
 if(m)opt('gap',m>=3?'重复及翻页间隔':'翻页间隔',[0,1,2,3,5],' 秒')
 for(let [k,name] of [['echo','跟读后再听一次'],['next','自动进入下一页'],['chain','连续播放下一集']]){
-if(k in c&&(k!=='next'||[2,3].includes(m)&&c.count!==-1)&&(k!=='chain'||c.next))html+='<h3 class="row">'+name+btn(c[k]?'开启':'关闭',"set(\''+k+'\',"+(1-c[k])+')',c[k])+'</h3>'
+if(!(k in c)||k==='next'&&(![2,3].includes(m)||c.count===-1))continue
+html+='<h3 class="row">'+name+'<button role="switch" aria-label="'+name+'" aria-checked="'+!!c[k]+'" class="'+(c[k]?'on':'')+'" data-setting="'+k+'">'+(c[k]?'开启':'关闭')+'</button></h3>'
 }
 html+='<br>'+btn('恢复默认设置',"if(m===2&&!cfg().unit)reset();data.prefs[m]=defaults()[m];save();panel('settings')")
 }else if(type==='timer'){
@@ -432,28 +419,68 @@ title='定时停止'
 html='<p>当前 · '+clock()+'</p>'+grid([10,15,20,30,60,-1,0].map(v=>btn(v===-1?'本集结束':v?v+' 分钟':'关闭定时','timer='+(v>0?v*60:v)+';closePanel()',timer===(v>0?v*60:v))))
 }else if(type==='finish'){
 title='这一集读完啦！'
-html=grid([btn('再学一次','modal.close();go(0,true)',false,8),...(host.hasNext?[btn('下一集',"leave('next')",true,7)]:[]),btn('返回目录',"leave('directory')")])
+html=grid([btn('再学一次','modal.close();go(0,true)',false,8),...(host.hasNext?[btn('下一集',"leave('next')",true,7)]:[]),btn('返回选集',"leave('directory')")])
 }
 modal.innerHTML='<div class="row"><h2>'+title+'</h2><button class="close" onclick="closePanel()">完成</button></div>'+html
 }
+modal.addEventListener('click',event=>{
+ const key=event.target.dataset.setting
+ if(key)set(key,1-cfg()[key])
+})
 modal.oncancel=e=>{e.preventDefault();closePanel()}
-let touch, hold, held
+let touch, pinch, hold
+function distance(a,b){return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+function beginPinch(e){
+ const paper=$('article')
+ if(!paper||!sheet)return
+ e.preventDefault()
+ const [a,b]=e.touches, box=paper.getBoundingClientRect()
+ pinch={scale:zoom,span:Math.max(1,distance(a,b)),
+  x:((a.clientX+b.clientX)/2-box.left)/box.width,
+  y:((a.clientY+b.clientY)/2-box.top)/box.height}
+}
 stage.addEventListener('touchstart',e=>{
- held=false
  clearTimeout(hold)
- if(!zoom&&e.touches.length===1)hold=setTimeout(()=>{held=true;leave('directory')},700)
-})
+ touch=null
+ if(e.touches.length===2)return beginPinch(e)
+ if(e.touches.length!==1||pinch)return
+ touch=e.touches[0]
+ if(zoom===1)hold=setTimeout(()=>leave('directory'),700)
+},{passive:false})
 stage.addEventListener('touchmove',e=>{
- if(!touch||Math.hypot(touch.clientX-e.touches[0].clientX,touch.clientY-e.touches[0].clientY)>12)clearTimeout(hold)
-})
-stage.ontouchcancel=()=>{clearTimeout(hold);touch=null}
-stage.ontouchstart=e=>{touch=!zoom&&e.touches.length===1?e.touches[0]:null}
-stage.ontouchend=e=>{clearTimeout(hold);if(held||!touch)return;let d=touch.clientX-e.changedTouches[0].clientX;if(Math.abs(d)>45&&Math.abs(d)>Math.abs(touch.clientY-e.changedTouches[0].clientY)){e.preventDefault();move(Math.sign(d))}touch=null}
-stage.onclick=()=>{if(!zoom)toggle()}
+ if(pinch&&e.touches.length===2){
+  e.preventDefault()
+  const [a,b]=e.touches
+  zoom=Math.max(1,Math.min(4,pinch.scale*distance(a,b)/pinch.span))
+  fit()
+  const box=$('article').getBoundingClientRect()
+  stage.scrollLeft+=box.left+pinch.x*box.width-(a.clientX+b.clientX)/2
+  stage.scrollTop+=box.top+pinch.y*box.height-(a.clientY+b.clientY)/2
+ }else if(touch&&distance(touch,e.touches[0])>12)clearTimeout(hold)
+},{passive:false})
+function endGesture(e){
+ clearTimeout(hold)
+ if(pinch){
+  if(e.cancelable)e.preventDefault()
+  pinch=null
+  stage.style.touchAction=zoom>1?"pan-x pan-y":"pan-y"
+  fit()
+ }else if(touch&&e.type==='touchend'&&zoom===1){
+  const last=e.changedTouches[0],dx=touch.clientX-last.clientX
+  if(Math.abs(dx)>45&&Math.abs(dx)>Math.abs(touch.clientY-last.clientY)){
+   e.preventDefault()
+   move(Math.sign(dx))
+  }
+ }
+ touch=null
+}
+stage.addEventListener('touchend',endGesture)
+stage.addEventListener('touchcancel',endGesture)
+stage.onclick=()=>{if(zoom===1)toggle()}
 document.onkeydown=e=>{if(modal.open)return;if(e.target.matches('.line')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();return}if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowRight')move(1);else if(e.key==='Escape')leave('directory')}
 document.onvisibilitychange=()=>{if(document.hidden){continueOnLoad=false;resume=false;pause()}}
 window.onpagehide=()=>{resume=false;pause()}
-$('#topbar').innerHTML=btn('返回',"leave('home')",false,6)+'<span>正在打开教材…</span>'+btn('目录',"leave('directory')")
+$('#topbar').innerHTML=btn('返回',"leave('directory')",false,6)+'<div class="chapter">正在打开教材…</div>'
 host.open().then(result=>{
  if(closed||!result)return
  source=result

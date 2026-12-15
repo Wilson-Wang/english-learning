@@ -13,7 +13,7 @@
 | `littlefox_page_tools/` | LittleFox 教材逐页处理与打包 |
 | `oxford_page_tools/` | 牛津树 OCR、对齐、复核与打包 |
 
-网页 v13 支持五种学习模式、横竖混排 PDF 与按句跟读。[正式网页](https://wilson-wang.github.io/english-learning/) 使用 [v2 教材包](EnglishShelfWeb/教材包规范.md)。修改网页源码后在 EnglishShelfWeb 运行 `node build.cjs`。大型教材的导入设计和历史实测见 [网页 README](EnglishShelfWeb/README.md)。
+网页 v15 支持五种学习模式、横竖混排 PDF 与按句跟读。[正式网页](https://wilson-wang.github.io/english-learning/) 使用 [v2 教材包](EnglishShelfWeb/教材包规范.md)。修改网页源码后在 EnglishShelfWeb 运行 `node build.cjs`。大型教材的导入设计和历史实测见 [网页 README](EnglishShelfWeb/README.md)。
 
 ## 本地运行网页
 

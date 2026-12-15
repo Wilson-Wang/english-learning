@@ -30,7 +30,7 @@ function renderShelf() {
 }
 function renderSeries(book) {
   clearUrls(); document.body.classList.add('series-view');
-  content.innerHTML = `<div class="series-nav"><button class="nav-back" id="back"><span class="chevron">‹</span> 我的书架</button><strong>${h(book.title)}</strong><div class="series-actions"><button class="series-update" id="update-series">更新剧集</button><button class="series-delete" id="delete-series">删除</button></div></div><div class="series-card"><div class="series-top">${cover(book)}<div><h1>${h(book.title)}</h1><p>${book.episodes.length} 集</p></div></div><div class="episodes">${book.episodes.map((ep,i) => `<button class="episode" data-episode="${i}">${ep.coverBlob ? `<img class="episode-cover" loading="lazy" src="${urlFor(ep.coverBlob)}" alt="">` : ''}<span class="episode-info"><small>第 ${i+1} 集</small><strong>${h(ep.title)}</strong></span><span class="episode-progress">${book.progress[ep.id] ? `第 ${book.progress[ep.id]}${book.pageCounts?.[ep.id] ? ` / ${book.pageCounts[ep.id]}` : ''} 页` : '尚未阅读'}</span><span class="row-chevron">›</span></button>`).join('')}</div></div>`;
+  content.innerHTML = `<div class="series-nav"><button class="nav-back" id="back"><span class="chevron">‹</span> 返回</button><div class="series-actions"><button class="series-update" id="update-series">更新剧集</button><button class="series-delete" id="delete-series">删除</button></div></div><div class="series-card"><div class="series-top">${cover(book)}<div><h1>${h(book.title)}</h1><p>${book.episodes.length} 集</p></div></div><div class="episodes">${book.episodes.map((ep,i) => `<button class="episode" data-episode="${i}">${ep.coverBlob ? `<img class="episode-cover" loading="lazy" src="${urlFor(ep.coverBlob)}" alt="">` : ''}<span class="episode-info"><small>第 ${i+1} 集</small><strong>${h(ep.title)}</strong></span><span class="episode-progress">${book.progress[ep.id] ? `第 ${book.progress[ep.id]}${book.pageCounts?.[ep.id] ? ` / ${book.pageCounts[ep.id]}` : ''} 页` : '尚未阅读'}</span><span class="row-chevron">›</span></button>`).join('')}</div></div>`;
   content.querySelector('#back').onclick = renderShelf;
   content.querySelector('#update-series').onclick = () => { if (!importing) { updateSeriesId = book.seriesId; fileInput.click(); } };
   content.querySelector('#delete-series').onclick = async () => {
@@ -56,7 +56,6 @@ async function renderReader(book, episode, autoplay = false, timer = 0) {
     title: h(episode.title), series: h(book.title), number: index + 1,
     cover: episode.coverBlob ? urlFor(episode.coverBlob) : book.coverBlob && urlFor(book.coverBlob),
     episode, autoplay, timer, hasNext: index + 1 < book.episodes.length,
-    home: () => close(renderShelf),
     directory: () => close(() => {
       renderSeries(book);
       const row = content.querySelectorAll('[data-episode]')[index];
