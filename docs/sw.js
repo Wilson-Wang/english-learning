@@ -1,4 +1,4 @@
-const CACHE_NAME = 'english-shelf-app-v15';
+const CACHE_NAME = 'english-shelf-app-v16';
 const APP_FILES = ['./英语书架.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
