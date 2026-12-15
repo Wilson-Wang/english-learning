@@ -13,7 +13,7 @@
 | `littlefox_page_tools/` | LittleFox 教材逐页处理与打包 |
 | `oxford_page_tools/` | 牛津树 OCR、对齐、复核与打包 |
 
-网页 v13 支持五种学习模式、横竖混排 PDF 与按句跟读。[正式网页](https://wilson-wang.github.io/english-shelf-web/) 使用 [v2 教材包](EnglishShelfWeb/教材包规范.md)。修改网页源码后在 EnglishShelfWeb 运行 `node build.cjs`。大型教材的导入设计和历史实测见 [网页 README](EnglishShelfWeb/README.md)。
+网页 v13 支持五种学习模式、横竖混排 PDF 与按句跟读。[正式网页](https://wilson-wang.github.io/english-learning/) 使用 [v2 教材包](EnglishShelfWeb/教材包规范.md)。修改网页源码后在 EnglishShelfWeb 运行 `node build.cjs`。大型教材的导入设计和历史实测见 [网页 README](EnglishShelfWeb/README.md)。
 
 ## 本地运行网页
 
@@ -50,3 +50,7 @@ npm test
 - 牛津树数据位于 `~/VSCodeProjects/牛津树/`，过程文件位于 `_processing/oxford_page_tools/`。路径由 `oxford_page_tools/oxford_paths.py` 管理。
 - LittleFox 和牛津树的旧版打包脚本将 ZIP 写入各自原目录的 `zip_output/`。西游记 v2 包写入 `LittleFox/import_packages/`，已有文件需先移走以免覆盖。
 - 牛津树 OCR 脚本使用 Swift 源码，首次运行时在过程目录编译 OCR 程序。删除缓存后需重新执行 OCR 和音频识别步骤。
+
+## 发布网页
+
+从仓库根目录运行 `bash EnglishShelfWeb/publish-pages.sh`，生成静态站点并推送到 `gh-pages` 分支。GitHub Pages 使用该分支根目录。
