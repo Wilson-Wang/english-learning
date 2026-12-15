@@ -53,4 +53,4 @@ npm test
 
 ## 发布网页
 
-从仓库根目录运行 `bash EnglishShelfWeb/publish-pages.sh`，生成静态站点并推送到 `gh-pages` 分支。GitHub Pages 使用该分支根目录。
+从仓库根目录运行 `bash EnglishShelfWeb/publish-pages.sh`，将静态站点生成到 `docs/`。提交并推送到 `main` 后，GitHub Pages 从 `main /docs` 发布。
