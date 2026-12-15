@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 import argparse
 import pickle
 import shutil
@@ -9,7 +10,6 @@ from auto_cut import read_pages, transcribe, match_pages
 from reviewed_boundaries import apply_reviewed_boundaries
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / 'JourneyToTheWest'
 
 
 def main():
@@ -30,7 +30,7 @@ def main():
                 stale.unlink()
         print(f'{number:03d}: processing', flush=True)
         pages = read_pages(pdfs[number])
-        cache = Path("/private/tmp/journey-word-cache") / f"{number:03}.pickle"
+        cache = (WORK/'journey-word-cache') / f"{number:03}.pickle"
         if cache.exists():
             transcript = pickle.loads(cache.read_bytes())
         else:

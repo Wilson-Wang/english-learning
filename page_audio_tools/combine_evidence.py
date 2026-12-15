@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Combine independent clip transcriptions while keeping unmatched words visible."""
 import re
 import pickle
@@ -8,8 +9,8 @@ from pathlib import Path
 from auto_cut import words
 
 ROOT=Path(__file__).resolve().parent.parent
-DATA=ROOT/'JourneyToTheWest/page_audio'
-TEMP=Path('/private/tmp')
+DATA=DATA / 'page_audio'
+TEMP=WORK
 
 
 def normalized(text):

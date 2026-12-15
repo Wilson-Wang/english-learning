@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Recover longer missing page edges using independent word timestamps."""
 import argparse
 import os
@@ -13,7 +14,6 @@ from scipy.signal import fftconvolve
 from auto_cut import words, read_pages, match_pages
 from repair_edges import decoded, metrics
 
-DATA = Path(__file__).resolve().parent.parent/'JourneyToTheWest'
 
 
 def main():
@@ -28,7 +28,7 @@ def main():
     clip=folder/f'page-{args.page:03}.mp3'
     target=words((folder/f'page-{args.page:03}.txt').read_text())
     pages=read_pages(pdf)
-    cache=Path('/private/tmp/journey-word-cache')/f'{n:03}.pickle'
+    cache=(WORK/'journey-word-cache')/f'{n:03}.pickle'
     item=match_pages(pages,pickle.loads(cache.read_bytes()),.2)[args.page-1]
     origin=max(0.,float(item['start'])-40)
     src=decoded(source,origin,float(item['end']-item['start'])+80)
@@ -43,7 +43,7 @@ def main():
     old=metrics(target,old_text)
     print('current',round(start,2),round(end,2),'coverage/edges',old,flush=True)
     candidates=[]
-    wav=Path('/private/tmp')/f'journey-missing-{os.getpid()}.wav'
+    wav=WORK/f'journey-missing-{os.getpid()}.wav'
     for back in (35,25,15):
         begin=max(0.,start-back)
         subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(begin),'-i',str(source),'-t','20','-ac','1','-ar','16000',str(wav)],check=True)
@@ -61,7 +61,7 @@ def main():
     ref,_,new_start,size=min(candidates)
     if new_start>=start-.15:
         print('unresolved: no earlier start',flush=True);return
-    candidate=Path('/private/tmp')/f'journey-missing-{os.getpid()}.mp3'
+    candidate=WORK/f'journey-missing-{os.getpid()}.mp3'
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(new_start),'-i',str(source),'-t',str(end-new_start),'-map','0:a:0','-af','asetnsamples=n=1152:p=1','-c:a','libmp3lame','-q:a','3',str(candidate)],check=True)
     new_text=model.transcribe(str(candidate),language='en',fp16=False,verbose=None)['text']
     new=metrics(target,new_text)

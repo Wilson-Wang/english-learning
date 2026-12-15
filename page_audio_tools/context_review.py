@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Compare uncertain clip edges with independently transcribed source context."""
 import argparse
 import os
@@ -14,7 +15,6 @@ from scipy.signal import fftconvolve
 from auto_cut import words, read_pages, match_pages
 from repair_edges import decoded, metrics
 
-DATA=Path(__file__).resolve().parent.parent/'JourneyToTheWest'
 
 
 def main():
@@ -22,7 +22,7 @@ def main():
     n=args.episode;stem=f'page-{args.page:03}'
     pdf=next((DATA/'pdf').glob(f'{n:03}_*.pdf'));source=next((DATA/'mp3').glob(f'lv05-{n:03}_*.mp3'));folder=DATA/'page_audio'/pdf.stem;clip=folder/f'{stem}.mp3'
     target=words((folder/f'{stem}.txt').read_text(encoding='utf-8'))
-    pages=read_pages(pdf);cache=Path('/private/tmp/journey-word-cache')/f'{n:03}.pickle'
+    pages=read_pages(pdf);cache=(WORK/'journey-word-cache')/f'{n:03}.pickle'
     item=match_pages(pages,pickle.loads(cache.read_bytes()),.2)[args.page-1]
     origin=max(0.,float(item['start'])-40);src=decoded(source,origin,float(item['end']-item['start'])+80);audio=decoded(clip)
     corr=fftconvolve(src,audio[::-1],mode='valid');idx=int(np.argmax(corr));strength=float(corr[idx]/np.dot(audio,audio))
@@ -31,7 +31,7 @@ def main():
     torch.set_num_threads(2);model=whisper.load_model(str(Path.home()/'.cache/whisper/small.pt'),device='cpu')
     old_text=model.transcribe(str(clip),language='en',fp16=False,verbose=None)['text'];old=metrics(target,old_text)
     print('baseline',round(start,2),round(end,2),old,flush=True)
-    wav=Path('/private/tmp')/f'journey-context-{os.getpid()}.wav';new_start=start;new_end=end
+    wav=WORK/f'journey-context-{os.getpid()}.wav';new_start=start;new_end=end
     for edge,missing in (('start',old[1]>0),('end',old[2]<len(target)-1)):
         if not missing:continue
         around=start if edge=='start' else end;begin=max(0.,around-8);length=16
@@ -59,7 +59,7 @@ def main():
         if edge=='end' and candidate>end+.08:new_end=candidate
     if new_start==start and new_end==end:
         print('UNCHANGED',flush=True);return
-    candidate=Path('/private/tmp')/f'journey-context-{os.getpid()}.mp3'
+    candidate=WORK/f'journey-context-{os.getpid()}.mp3'
     subprocess.run(['ffmpeg','-hide_banner','-loglevel','error','-y','-ss',str(new_start),'-i',str(source),'-t',str(new_end-new_start),'-map','0:a:0','-af','asetnsamples=n=1152:p=1','-c:a','libmp3lame','-q:a','3',str(candidate)],check=True)
     result=model.transcribe(str(candidate),language='en',fp16=False,verbose=None);new=metrics(target,result['text'])
     before=SequenceMatcher(None,''.join(target),''.join(words(old_text)),autojunk=False).ratio();after=SequenceMatcher(None,''.join(target),''.join(words(result['text'])),autojunk=False).ratio()

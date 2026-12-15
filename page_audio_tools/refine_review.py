@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Use short windows to recover page boundaries missed by whole-book recognition."""
 import argparse
 import pickle
@@ -8,7 +9,6 @@ from pathlib import Path
 from faster_whisper import WhisperModel
 from auto_cut import read_pages, match_pages, words, transcribe
 
-DATA = Path(__file__).resolve().parent.parent / 'JourneyToTheWest'
 
 
 def main():
@@ -21,7 +21,7 @@ def main():
         pdf = next((DATA / 'pdf').glob(f'{number:03}_*.pdf'))
         audio = next((DATA / 'mp3').glob(f'lv05-{number:03}_*.mp3'))
         pages = read_pages(pdf)
-        original = pickle.loads((Path('/private/tmp/journey-word-cache') / f'{number:03}.pickle').read_bytes())
+        original = pickle.loads(((WORK/'journey-word-cache') / f'{number:03}.pickle').read_bytes())
         matches = match_pages(pages, original, 0.2)
         print(f'{number:03}: checking boundaries', flush=True)
         for page, item in zip(pages, matches):

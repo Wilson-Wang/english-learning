@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Check common cross-page speech is covered by both audio intervals."""
 import pickle,re
 from difflib import SequenceMatcher
 from pathlib import Path
 from auto_cut import words,read_pages
 
-DATA=Path(__file__).resolve().parent.parent/'JourneyToTheWest'
 intervals={}
-for f in (Path('/private/tmp/journey-final-waveform2.log'),Path('/private/tmp/journey-changed-waveform.log'),Path('/private/tmp/journey-final-changed-waveform.log')):
+for f in ((WORK / 'journey-final-waveform2.log'),(WORK / 'journey-changed-waveform.log'),(WORK / 'journey-final-changed-waveform.log')):
  for line in f.read_text().splitlines():
   m=re.match(r'(\d+) page-(\d+) \w+ strength=[\d.]+ start=([\d.]+)/[\d.]+ end=([\d.]+)/',line)
   if m:intervals[(int(m[1]),int(m[2]))]=(float(m[3]),float(m[4]))
 for n in range(1,109):
  folder=next((DATA/'page_audio').glob(f'{n:03}_*'));paths=sorted(folder.glob('page-*.txt'));pdf=next((DATA/'pdf').glob(f'{n:03}_*.pdf'));raw=read_pages(pdf)
- transcript=pickle.loads((Path('/private/tmp/journey-word-cache')/f'{n:03}.pickle').read_bytes())
+ transcript=pickle.loads(((WORK/'journey-word-cache')/f'{n:03}.pickle').read_bytes())
  for left,right in zip(paths,paths[1:]):
   p=int(left.stem[-3:]);q=int(right.stem[-3:]);raw_end=raw[p-1]['text'].rstrip().rstrip('\"”’\'').rstrip()
   if raw_end.endswith(('.', '!', '?')):continue

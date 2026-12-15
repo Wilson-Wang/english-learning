@@ -1,10 +1,11 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Summarize automated checks without presenting uncertain speech as verified."""
 import re
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parent.parent
-TEMP=Path('/private/tmp')
+TEMP=WORK
 status={};base={}
 for kind in ('independent','remaining','chunks'):
  for part in 'ab':
@@ -62,10 +63,10 @@ lines=['西游记逐页音频：验收待确认清单','',
  '第 44 集第 8 页需重点核听：PDF 为 “I must go.”，两个语音模型均识别为 “Let us go.”，可能是源音频与 PDF 的用词差异。','',
  '逐页待确认：']
 for n,p in pending:
- d=next((ROOT/'JourneyToTheWest/page_audio').glob(f'{n:03}_*'))
+ d=next((DATA / 'page_audio').glob(f'{n:03}_*'))
  lines.append(f'第 {n} 集 page-{p:03}  {d.name}/page-{p:03}.mp3')
 lines+=['',f'跨页共同句子识别仍有差异（{len(shared)} 处；波形重叠存在，需核听具体词语）：']
 for n,p,q,target,heard in shared:lines.append(f'第 {n} 集 page-{p:03}/page-{q:03}：文本 {target}；识别 {heard}')
-(ROOT/'page_audio_tools/自动核对提示.txt').write_text('\n'.join(lines)+'\n',encoding='utf-8')
+(WORK/'自动核对提示.txt').write_text('\n'.join(lines)+'\n',encoding='utf-8')
 print(f'pages={len(status)} passed={sum(status.values())} pending={len(pending)} passed_episodes={108-len(episodes)} pending_episodes={len(episodes)} shared_pending={len(shared)}')
 print('episodes:',','.join(map(str,episodes)))

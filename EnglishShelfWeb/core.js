@@ -41,13 +41,44 @@
     const resource = path => {
       if (!valid(path) || path.startsWith('/') || path.includes('\\') || path.split('/').some(x => !x || x === '.' || x === '..') || !files.has(path)) throw Error('教材包缺少文件或路径无效：' + path);
     };
-    if (m.formatVersion !== 1 || !valid(m.seriesId) || !valid(m.title) || !Array.isArray(m.episodes) || !m.episodes.length) throw Error('manifest.json 的剧集信息无效');
-    if (m.cover) resource(m.cover);
+    if (m.formatVersion !== 2) throw Error('请导入带逐句时间轴的新版教材（formatVersion: 2）');
+    if (!valid(m.seriesId) || !valid(m.title) || !Array.isArray(m.episodes) || !m.episodes.length) throw Error('manifest.json 的剧集信息无效');
+    function cover(path) {
+      resource(path);
+      if (!/\.(png|jpe?g)$/i.test(path)) throw Error('封面请使用 PNG 或 JPEG：' + path);
+    }
+    if (m.cover) cover(m.cover);
     const ids = new Set();
     for (const e of m.episodes) {
       if (!valid(e.id) || !valid(e.title) || ids.has(e.id) || !e.pageAudio || typeof e.pageAudio !== 'object' || Array.isArray(e.pageAudio)) throw Error('分集信息无效或 ID 重复');
       ids.add(e.id); resource(e.pdf);
-      for (const [page, path] of Object.entries(e.pageAudio)) { if (!/^[1-9]\d*$/.test(page)) throw Error('无效页码：' + page); resource(path); }
+      if (e.cover) cover(e.cover);
+      if (e.orientation !== undefined || e.pageOrientation !== undefined) {
+        const pages = e.pageOrientation;
+        const values = Object.values(pages || {});
+        if (!values.length || Array.isArray(pages) ||
+            values.some((v,i) => !['portrait','landscape'].includes(v) || !Object.hasOwn(pages,i+1)) ||
+            Object.keys(e.pageAudio).some(page => !Object.hasOwn(pages,page)))
+          throw Error(e.title + ' 的 pageOrientation 需从第 1 页连续标记横竖方向');
+        const direction = new Set(values).size > 1 ? 'mixed' : values[0];
+        if (direction !== e.orientation) throw Error(e.title + ' 的 orientation 应为 ' + direction);
+      }
+      for (const [page, path] of Object.entries(e.pageAudio)) {
+        if (!/^[1-9]\d*$/.test(page)) throw Error('无效页码：' + page);
+        resource(path);
+        const rows = e.pageSentences?.[page];
+        const label = e.title + ' 第 ' + page + ' 页';
+        if (!Array.isArray(rows) || !rows.length) throw Error(label + '缺少句子时间轴');
+        let end = 0;
+        for (const [i, row] of rows.entries()) {
+          if (!valid(row?.text) || !Number.isFinite(row.start) || !Number.isFinite(row.end) ||
+              row.start < end || row.end <= row.start) throw Error(label + '第 ' + (i+1) + ' 句文字或时间范围无效');
+          end = row.end;
+        }
+      }
+      for (const page of Object.keys(e.pageSentences || {})) {
+        if (!Object.hasOwn(e.pageAudio, page)) throw Error(e.title + ' 第 ' + page + ' 页时间轴没有对应音频');
+      }
     }
     return m;
   }

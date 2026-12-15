@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 import os,pickle,re,subprocess
 from difflib import SequenceMatcher
 from pathlib import Path
 import torch,whisper
 from auto_cut import words
 
-DATA=Path(__file__).resolve().parent.parent/'JourneyToTheWest'
 intervals={}
-for f in (Path('/private/tmp/journey-final-waveform2.log'),Path('/private/tmp/journey-changed-waveform.log'),Path('/private/tmp/journey-final-changed-waveform.log')):
+for f in ((WORK / 'journey-final-waveform2.log'),(WORK / 'journey-changed-waveform.log'),(WORK / 'journey-final-changed-waveform.log')):
  for line in f.read_text().splitlines():
   m=re.match(r'(\d+) page-(\d+) \w+ strength=[\d.]+ start=([\d.]+)/[\d.]+ end=([\d.]+)/',line)
   if m:intervals[(int(m[1]),int(m[2]))]=(float(m[3]),float(m[4]))
-torch.set_num_threads(4);model=whisper.load_model(str(Path.home()/'.cache/whisper/small.pt'),device='cpu');wav=Path('/private/tmp')/f'journey-shared-{os.getpid()}.wav'
-for line in Path('/private/tmp/journey-shared-final.log').read_text().splitlines():
+torch.set_num_threads(4);model=whisper.load_model(str(Path.home()/'.cache/whisper/small.pt'),device='cpu');wav=WORK/f'journey-shared-{os.getpid()}.wav'
+for line in (WORK / 'journey-shared-final.log').read_text().splitlines():
  m=re.match(r'(\d+) (\d+)-(\d+) UNKNOWN ',line)
  if not m:continue
  ep,p,q=map(int,m.groups());folder=next((DATA/'page_audio').glob(f'{ep:03}_*'));a=words((folder/f'page-{p:03}.txt').read_text());b=words((folder/f'page-{q:03}.txt').read_text())

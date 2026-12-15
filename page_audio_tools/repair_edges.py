@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Extend an uncertain edge only when independent recognition improves."""
 import argparse
 import os
@@ -14,7 +15,6 @@ from scipy.signal import fftconvolve
 from auto_cut import words, read_pages, match_pages
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / 'JourneyToTheWest'
 
 
 def decoded(path, start=0, duration=None):
@@ -42,7 +42,7 @@ def main():
     args = parser.parse_args()
     rows = []
     source_logs = ('remaining-a.log', 'remaining-b.log') if args.remaining else ('independent-a.log', 'independent-b.log')
-    for path in (Path('/private/tmp') / ('journey-' + name) for name in source_logs):
+    for path in (WORK / ('journey-' + name) for name in source_logs):
         for line in path.read_text().splitlines():
             match = re.match(r'(\d{3}) (page-\d{3}) REVIEW [\d.]+ ([01]{2}) \| (.*)', line)
             if match and args.start <= int(match[1]) <= args.end:
@@ -50,7 +50,7 @@ def main():
     torch.set_num_threads(4)
     model = whisper.load_model(str(Path.home()/'.cache/whisper/small.pt'), device='cpu')
     loaded_number = None
-    temporary = Path('/private/tmp') / f'journey-repair-{os.getpid()}.mp3'
+    temporary = WORK / f'journey-repair-{os.getpid()}.mp3'
     for number, stem, edges, original_text in rows:
         if (number,stem) in {(2,'page-006'),(8,'page-012'),(15,'page-014'),(34,'page-011'),(36,'page-008'),(42,'page-010'),(44,'page-008'),(79,'page-006'),(108,'page-008')}:
             print(f'{number:03} {stem} repaired separately', flush=True)
@@ -63,7 +63,7 @@ def main():
             source = next((DATA/'mp3').glob(f'lv05-{number:03}_*.mp3'))
             folder = DATA/'page_audio'/pdf.stem
             pages = read_pages(pdf)
-            cache = Path('/private/tmp/journey-word-cache')/f'{number:03}.pickle'
+            cache = (WORK/'journey-word-cache')/f'{number:03}.pickle'
             matches = match_pages(pages, pickle.loads(cache.read_bytes()), 0.2)
             loaded_number = number
         page_number = int(stem[-3:])

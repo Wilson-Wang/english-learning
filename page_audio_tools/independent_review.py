@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Independently transcribe flagged clips using the local Whisper small model."""
 import argparse
 import re
@@ -9,7 +10,6 @@ import whisper
 from auto_cut import words
 
 ROOT = Path(__file__).resolve().parent.parent
-DATA = ROOT / 'JourneyToTheWest'
 
 
 def main():
@@ -19,10 +19,10 @@ def main():
     parser.add_argument('--remaining', action='store_true')
     parser.add_argument('--completed-edges', action='store_true')
     args = parser.parse_args()
-    report = (ROOT / 'page_audio_tools/自动核对提示.txt').read_text(encoding='utf-8')
+    report = (WORK / '自动核对提示.txt').read_text(encoding='utf-8')
     flagged = [(int(e), int(p)) for e, p in re.findall(r'第 (\d+) 集 page-(\d+)', report)]
     if args.completed_edges:
-        flagged = [(int(e), int(p)) for e,p in re.findall(r'^(\d{3}) page-(\d{3}):', Path('/private/tmp/journey-context-completed.log').read_text(), re.MULTILINE)]
+        flagged = [(int(e), int(p)) for e,p in re.findall(r'^(\d{3}) page-(\d{3}):', (WORK / 'journey-context-completed.log').read_text(), re.MULTILINE)]
     if args.remaining:
         flagged_set = set(flagged)
         flagged = [(int(d.name[:3]), int(p.stem[-3:])) for d in sorted((DATA / 'page_audio').iterdir()) if d.is_dir() for p in sorted(d.glob('page-*.mp3')) if (int(d.name[:3]), int(p.stem[-3:])) not in flagged_set]

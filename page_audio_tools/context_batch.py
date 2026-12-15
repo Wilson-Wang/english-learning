@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import WORK
 import argparse
 import re
 import subprocess
@@ -11,7 +12,7 @@ p.add_argument('--end',type=int,required=True)
 p.add_argument('--remaining',action='store_true')
 a=p.parse_args()
 items=[]
-logs = (Path('/private/tmp/journey-repair-remaining.log'),) if a.remaining else (Path('/private/tmp/journey-repair-a.log'),Path('/private/tmp/journey-repair-b.log'))
+logs = ((WORK / 'journey-repair-remaining.log'),) if a.remaining else ((WORK / 'journey-repair-a.log'),(WORK / 'journey-repair-b.log'))
 for log in logs:
     for line in log.read_text().splitlines():
         m=re.match(r'(\d{3}) page-(\d{3}) unresolved(?! interior)',line)

@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Review uncertain clips in overlapping windows to avoid missed speech."""
 import argparse,os,re,subprocess
 from difflib import SequenceMatcher
@@ -6,7 +7,6 @@ from pathlib import Path
 import torch,whisper
 from auto_cut import words
 
-DATA=Path(__file__).resolve().parent.parent/'JourneyToTheWest'
 
 
 def main():
@@ -14,11 +14,11 @@ def main():
     items=set()
     for kind in ('independent','remaining'):
         for suffix in 'ab':
-            for line in Path(f'/private/tmp/journey-{kind}-{suffix}.log').read_text().splitlines():
+            for line in (WORK / f'journey-{kind}-{suffix}.log').read_text().splitlines():
                 m=re.match(r'(\d{3}) (page-\d{3}) REVIEW ',line)
                 if m and args.start<=int(m[1])<=args.end:items.add((int(m[1]),m[2]))
     torch.set_num_threads(4);model=whisper.load_model(str(Path.home()/'.cache/whisper/small.pt'),device='cpu')
-    wav=Path('/private/tmp')/f'journey-chunk-{os.getpid()}.wav'
+    wav=WORK/f'journey-chunk-{os.getpid()}.wav'
     for ep,stem in sorted(items):
         folder=next((DATA/'page_audio').glob(f'{ep:03}_*'));clip=folder/f'{stem}.mp3';target=words((folder/f'{stem}.txt').read_text())
         duration=float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=nw=1:nk=1',str(clip)]))

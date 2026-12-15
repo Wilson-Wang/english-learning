@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 import pickle
 import subprocess
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from auto_cut import read_pages, match_pages
 
-DATA = Path(__file__).resolve().parent.parent / 'JourneyToTheWest'
 errors = []
 clips = []
 for number in range(1, 109):
@@ -15,7 +15,7 @@ for number in range(1, 109):
         errors.append(f'{number:03}: missing episode directory')
         continue
     pages = read_pages(pdf)
-    transcript = pickle.loads((Path('/private/tmp/journey-word-cache') / f'{number:03}.pickle').read_bytes())
+    transcript = pickle.loads(((WORK/'journey-word-cache') / f'{number:03}.pickle').read_bytes())
     matches = match_pages(pages, transcript, 0.2)
     expected = set()
     previous_clip = None

@@ -1,0 +1,42 @@
+body,body.series-view{background:radial-gradient(#eddfbd 1px,transparent 1.5px) 0 0/21px 21px,#fff8e7;color:#344261}
+iframe{position:fixed;inset:0;width:100%;height:100%;background:#fff8e7;border:0;z-index:5}
+.shelf-toolbar,.series-nav{background:#fffefa;border-bottom:2px solid #f5deb1}
+.shelf-toolbar{justify-content:space-between;color:#176961;font-weight:700}
+.shelf-toolbar:before{content:"🦊  英语书架";font-size:21px}
+.shelf-title{margin:32px 28px 24px;color:#344261}
+.empty,.series-card,.book,.import-card{background:#fffefa;border-radius:25px;box-shadow:0 5px #efdeba,0 12px 28px #a47c3112;color:#344261}
+.empty{width:min(90%,490px);padding:36px 20px;margin:9vh auto}
+.empty-icon{font-size:64px;color:#087e78}
+.book{padding:12px;border:3px solid white}.book .cover,.series-top .cover{border-radius:16px;background:#ceeae7;color:#146965}
+.book:nth-child(3n+2) .cover{background:#ffe2b9}.book:nth-child(3n) .cover{background:#ebe5ff}
+.series-card{max-width:940px;margin:28px auto;width:94%}
+.series-top{background:#ffedc2;padding:20px}
+.episode{border-color:#f0e7d9;min-height:76px;background:#fffefa}
+.episode small,.episode-progress,.row-chevron{color:#146965}
+.episode:active,.book:active{background:#e1f5f3}
+.add-book,.empty-import,.import-card button,.nav-back,.series-actions button{border-radius:20px;padding:0 14px;min-height:44px;min-width:44px;color:#fff;background:#087e78;border:0;box-shadow:0 3px #105e5d;font-weight:600}
+.nav-back,.series-actions button{background:#e1f5f3;color:#146965;box-shadow:0 3px #b1dfd8}
+.series-actions .series-delete{background:#ffe1dc;color:#a83b37;box-shadow:0 3px #ffc7bc}
+.import-card progress{accent-color:#087e78}
+@media(max-width:680px){.series-nav strong{display:none}.series-nav{display:flex;justify-content:space-between}.series-actions button{padding:0 9px}}
+.add-book{padding:0;display:grid;place-items:center;font-size:30px}
+.episode.current{background:#fff1bb;box-shadow:inset 5px 0 #f4b533}
+.series-nav{display:flex;align-items:center;justify-content:flex-start;gap:16px;min-height:68px;height:auto;padding:10px clamp(14px,2vw,28px)}
+.series-nav .nav-back{display:inline-flex;align-items:center;gap:5px;flex:none;width:max-content}
+.series-nav strong{min-width:0;text-align:left}
+.series-actions{margin-left:auto;gap:18px;flex:none}
+.cover img{object-fit:contain}
+.episode-cover{width:54px;height:72px;object-fit:contain;flex:none;border-radius:7px;background:#fff8e7}
+.series-top>div:last-child,.episode-info strong,.book h3{min-width:0;overflow-wrap:anywhere}
+.episodes{margin-left:20px}
+.series-card{margin-bottom:28px}
+@media(max-width:680px){
+ .series-nav{gap:8px;padding-inline:10px}
+ .series-actions{gap:12px}
+ .episodes{margin-left:10px}
+ .episode{gap:7px;padding-right:8px}
+ .episode-cover{width:39px;height:52px}
+ .episode-progress{font-size:13px}
+ .series-top{gap:12px;padding:14px}
+ .series-top h1{font-size:22px}
+}

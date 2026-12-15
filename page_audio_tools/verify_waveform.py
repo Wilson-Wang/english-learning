@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+from journey_paths import DATA, WORK
 """Verify each clip is drawn from the original and covers aligned words."""
 import pickle
 import argparse
@@ -10,7 +11,6 @@ from auto_cut import read_pages, match_pages
 from repair_edges import decoded
 from reviewed_boundaries import apply_reviewed_boundaries
 
-DATA=Path(__file__).resolve().parent.parent/'JourneyToTheWest'
 parser=argparse.ArgumentParser();parser.add_argument('--select',type=Path);args=parser.parse_args()
 selected={tuple(map(int,line.split())) for line in args.select.read_text().splitlines()} if args.select else None
 items=[]
@@ -19,7 +19,7 @@ for n in range(1,109):
     pdf=next((DATA/'pdf').glob(f'{n:03}_*.pdf'))
     source=next((DATA/'mp3').glob(f'lv05-{n:03}_*.mp3'))
     pages=read_pages(pdf)
-    cache=Path('/private/tmp/journey-word-cache')/f'{n:03}.pickle'
+    cache=(WORK/'journey-word-cache')/f'{n:03}.pickle'
     matches=match_pages(pages,pickle.loads(cache.read_bytes()),.2)
     apply_reviewed_boundaries(n, matches)
     for page,item in zip(pages,matches):

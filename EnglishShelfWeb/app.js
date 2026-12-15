@@ -21,7 +21,7 @@ function urlFor(blob) { const url = URL.createObjectURL(blob); activeUrls.push(u
 function cover(book) { return `<div class="cover">${book.coverBlob ? `<img src="${urlFor(book.coverBlob)}" alt="">` : `<svg class="cover-mark" viewBox="0 0 36 42" aria-hidden="true"><path fill="currentColor" d="M8 2h20a4 4 0 0 1 4 4v25a4 4 0 0 0 0 7H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6Zm0 3a3 3 0 0 0-3 3v21a6 6 0 0 1 3-1h19V5H8Zm0 26a3 3 0 0 0 0 6h20a7 7 0 0 1 0-6H8Z"/></svg><strong>${h(book.title)}</strong>`}</div>`; }
 function renderShelf() {
   clearUrls(); document.body.classList.remove('series-view');
-  content.innerHTML = `<div class="shelf-toolbar"><button class="add-book" data-import aria-label="导入剧集">＋</button></div><h1 class="shelf-title">我的书架</h1>${books.length ? `<div class="grid">${books.map((book,i) => `<button class="book" data-book="${i}" aria-label="${h(book.title)}，${book.episodes.length} 集">${cover(book)}<h3>${h(book.title)}</h3><p>${book.episodes.length} 集</p></button>`).join('')}</div>` : `<div class="empty"><div class="empty-icon">▤</div><h2>还没有导入剧集</h2><p>选择一个教材 ZIP 包开始阅读</p><button class="empty-import" data-import>导入剧集</button></div>`}`;
+  content.innerHTML = `<div class="shelf-toolbar"><button class="add-book" data-import aria-label="导入剧集">＋</button></div><h1 class="shelf-title">我的书架</h1>${books.length ? `<div class="grid">${books.map((book,i) => `<button class="book" data-book="${i}" aria-label="${h(book.title)}，${book.episodes.length} 集">${cover(book)}<h3>${h(book.title)}</h3><p>${book.episodes.length} 集</p></button>`).join('')}</div>` : `<div class="empty"><div class="empty-icon">🦊</div><h2>一起读故事吧！</h2><p>选择教材 ZIP，把第一本书放上书架</p><button class="empty-import" data-import>导入剧集</button></div>`}`;
   content.querySelectorAll('[data-book]').forEach(el => {
     const book = books[Number(el.dataset.book)];
     el.onclick = () => renderSeries(book);
@@ -30,7 +30,7 @@ function renderShelf() {
 }
 function renderSeries(book) {
   clearUrls(); document.body.classList.add('series-view');
-  content.innerHTML = `<div class="series-nav"><button class="nav-back" id="back"><span class="chevron">‹</span> 我的书架</button><strong>${h(book.title)}</strong><div class="series-actions"><button class="series-update" id="update-series">更新剧集</button><button class="series-delete" id="delete-series">删除</button></div></div><div class="series-card"><div class="series-top">${cover(book)}<div><h1>${h(book.title)}</h1><p>${book.episodes.length} 集</p></div></div><div class="episodes">${book.episodes.map((ep,i) => `<button class="episode" data-episode="${i}"><span class="episode-info"><small>第 ${i+1} 集</small><strong>${h(ep.title)}</strong></span><span class="episode-progress">${book.progress[ep.id] ? `第 ${book.progress[ep.id]}${book.pageCounts?.[ep.id] ? ` / ${book.pageCounts[ep.id]}` : ''} 页` : '尚未阅读'}</span><span class="row-chevron">›</span></button>`).join('')}</div></div>`;
+  content.innerHTML = `<div class="series-nav"><button class="nav-back" id="back"><span class="chevron">‹</span> 我的书架</button><strong>${h(book.title)}</strong><div class="series-actions"><button class="series-update" id="update-series">更新剧集</button><button class="series-delete" id="delete-series">删除</button></div></div><div class="series-card"><div class="series-top">${cover(book)}<div><h1>${h(book.title)}</h1><p>${book.episodes.length} 集</p></div></div><div class="episodes">${book.episodes.map((ep,i) => `<button class="episode" data-episode="${i}">${ep.coverBlob ? `<img class="episode-cover" loading="lazy" src="${urlFor(ep.coverBlob)}" alt="">` : ''}<span class="episode-info"><small>第 ${i+1} 集</small><strong>${h(ep.title)}</strong></span><span class="episode-progress">${book.progress[ep.id] ? `第 ${book.progress[ep.id]}${book.pageCounts?.[ep.id] ? ` / ${book.pageCounts[ep.id]}` : ''} 页` : '尚未阅读'}</span><span class="row-chevron">›</span></button>`).join('')}</div></div>`;
   content.querySelector('#back').onclick = renderShelf;
   content.querySelector('#update-series').onclick = () => { if (!importing) { updateSeriesId = book.seriesId; fileInput.click(); } };
   content.querySelector('#delete-series').onclick = async () => {
@@ -40,108 +40,52 @@ function renderSeries(book) {
   };
   content.querySelectorAll('[data-episode]').forEach(el => el.onclick = () => renderReader(book, book.episodes[Number(el.dataset.episode)]));
 }
-async function renderReader(book, episode) {
+async function renderReader(book, episode, autoplay = false, timer = 0) {
   clearUrls();
-  content.innerHTML = `<div class="reading-nav"><button class="reader-back" aria-label="返回分集"><span class="chevron">‹</span><span>${h(book.title)}</span></button><strong class="reader-title">${h(episode.title)}</strong><div class="reader-actions"><span class="reader-page-count">– / –</span><button class="reader-audio" aria-label="播放本页音频" disabled>▶</button></div></div><div class="reading-page" tabindex="0" aria-label="阅读页：左右滑动翻页，轻点播放或暂停音频，长按返回"><canvas></canvas><div class="reader-message" role="status">正在打开教材…</div><audio></audio></div>`;
-  document.body.classList.add('reading');
-  const surface = content.querySelector('.reading-page'), canvas = surface.querySelector('canvas'), audio = surface.querySelector('audio'), message = surface.querySelector('.reader-message');
-  const pageCount = content.querySelector('.reader-page-count'), audioButton = content.querySelector('.reader-audio');
-  let page = book.progress[episode.id] || 1, episodeBlob, documentPDF, renderTask, currentAudioUrl, audioVersion = 0, renderVersion = 0, closed = false, startTouch, holdTimer, held = false, messageTimer, resizeFrame;
-  function say(text) { message.textContent = text; message.classList.add('visible'); clearTimeout(messageTimer); messageTimer = setTimeout(() => message.classList.remove('visible'), 2200); }
-  function closeReader() { if (closed) return; closed = true; clearTimeout(holdTimer); clearTimeout(messageTimer); resizeObserver.disconnect(); cancelAnimationFrame(resizeFrame); window.removeEventListener('resize', resize); window.removeEventListener('keydown', keydown); audio.pause(); episodeBlob = null; if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl); if (renderTask) renderTask.cancel(); document.body.classList.remove('reading'); if (documentPDF) documentPDF.destroy(); renderSeries(book); }
-  async function drawPage() {
-    const version = ++renderVersion;
-    if (renderTask) { renderTask.cancel(); try { await renderTask.promise; } catch (error) { if (error.name !== 'RenderingCancelledException') throw error; } }
-    const pdfPage = await documentPDF.getPage(page);
-    if (closed || version !== renderVersion) return;
-    const natural = pdfPage.getViewport({scale: 1});
-    const style = getComputedStyle(surface);
-    const width = surface.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-    const height = surface.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-    const scale = Math.min(width / natural.width, height / natural.height);
-    const ratio = Math.min(window.devicePixelRatio || 1, 2);
-    const viewport = pdfPage.getViewport({scale: scale * ratio});
-    canvas.width = Math.ceil(viewport.width); canvas.height = Math.ceil(viewport.height);
-    canvas.style.width = `${viewport.width / ratio}px`; canvas.style.height = `${viewport.height / ratio}px`;
-    renderTask = pdfPage.render({canvasContext: canvas.getContext('2d'), viewport});
-    try { await renderTask.promise; } catch (error) { if (error.name !== 'RenderingCancelledException') throw error; }
+  if (book.formatVersion !== 2) return notify('请点「更新剧集」，导入带逐句时间轴的新版教材');
+  const frame = document.createElement('iframe');
+  frame.title = '英语阅读器';
+  const index = book.episodes.indexOf(episode);
+  let pdf;
+  function close(action) {
+    frame.remove();
+    pdf?.destroy();
+    action();
   }
-  function updateToolbar() {
-    pageCount.textContent = documentPDF ? `第 ${page} / ${documentPDF.numPages} 页` : '– / –';
-    audioButton.disabled = !documentPDF || !episode.pageAudio[String(page)];
-    audioButton.textContent = audio.paused ? '♫' : '❚❚';
-    audioButton.setAttribute('aria-label', audio.paused ? '播放本页音频' : '暂停本页音频');
-  }
-  content.querySelector('.reader-back').onclick = closeReader;
-  audioButton.onclick = toggleAudio;
-  audio.addEventListener('play', updateToolbar); audio.addEventListener('pause', updateToolbar); audio.addEventListener('ended', updateToolbar);
-  function changePage(delta) {
-    if (!documentPDF) return;
-    const next = Math.min(documentPDF.numPages, Math.max(1, page + delta));
-    if (next === page) return;
-    page = next; prepareAudio();
-    updateToolbar();
-    book.progress[episode.id] = page;
-    ShelfStorage.saveProgress(db,book.seriesId,episode.id,page,documentPDF.numPages).catch(e => say('保存进度失败：' + e.message));
-    drawPage().catch(e => say('页面显示失败：' + e.message));
-  }
-  async function prepareAudio() {
-    const version = ++audioVersion;
-    audio.pause(); audio.removeAttribute('src'); audio.load();
-    if (currentAudioUrl) { URL.revokeObjectURL(currentAudioUrl); currentAudioUrl = null; }
-    const path = episode.pageAudio[String(page)];
-    if (!path) return;
-    try {
-      const blob = await ShelfStorage.getAsset(db,book.generation,path,book.episodeAssets[episode.id],episodeBlob);
-      if (closed || version !== audioVersion) return;
-      if (!blob) throw Error('音频文件不存在');
-      currentAudioUrl = URL.createObjectURL(new Blob([blob],{type:'audio/mpeg'})); audio.src = currentAudioUrl;
-    } catch(error) { if (!closed && version === audioVersion) say('音频加载失败：' + error.message); }
-  }
-  function toggleAudio() {
-    if (!episode.pageAudio[String(page)]) { say('本页没有音频'); return; }
-    if (!audio.paused) { audio.pause(); return; }
-    if (!currentAudioUrl) { say('音频正在准备，请稍后轻点'); return; }
-    audio.play().catch(e => say('音频无法播放：' + e.message));
-  }
-  function resize() { cancelAnimationFrame(resizeFrame); resizeFrame = requestAnimationFrame(() => { if (documentPDF && !closed) drawPage().catch(e => say('页面显示失败：' + e.message)); }); }
-  const resizeObserver = new ResizeObserver(resize);
-  resizeObserver.observe(surface);
-  function keydown(e) { if (e.key === 'ArrowLeft') changePage(-1); else if (e.key === 'ArrowRight') changePage(1); else if (e.key === 'Escape') closeReader(); else if (e.key === ' ') { e.preventDefault(); toggleAudio(); } }
-  surface.addEventListener('touchstart', e => {
-    if (e.touches.length !== 1) { startTouch = null; clearTimeout(holdTimer); return; }
-    const touch = e.touches[0]; startTouch = {x:touch.clientX,y:touch.clientY}; held = false;
-    holdTimer = setTimeout(() => { held = true; closeReader(); }, 700);
-  }, {passive:true});
-  surface.addEventListener('touchmove', e => { if (!startTouch || e.touches.length !== 1 || Math.hypot(e.touches[0].clientX - startTouch.x, e.touches[0].clientY - startTouch.y) > 12) clearTimeout(holdTimer); }, {passive:true});
-  surface.addEventListener('touchend', e => {
-    clearTimeout(holdTimer); if (!startTouch || held || closed) return;
-    const touch = e.changedTouches[0], direction = ShelfCore.swipeDirection(startTouch.x, startTouch.y, touch.clientX, touch.clientY);
-    if (direction) changePage(direction); else if (Math.hypot(touch.clientX - startTouch.x, touch.clientY - startTouch.y) < 12) toggleAudio();
-    startTouch = null;
-  });
-  surface.addEventListener('touchcancel', () => { clearTimeout(holdTimer); startTouch = null; });
-  surface.addEventListener('click', e => { if (e.detail && !('ontouchstart' in window)) toggleAudio(); });
-  window.addEventListener('resize', resize); window.addEventListener('keydown', keydown);
-  try {
-    const pdfjs = await window.pdfReady;
-    if (!book.episodeAssets) throw Error('请重新导入教材以使用新的按集存储格式');
-    const episodeIndex = book.episodeAssets[episode.id];
-    episodeBlob = await ShelfStorage.getAsset(db,book.generation,episodeIndex[episode.pdf][0]);
-    if (closed) { episodeBlob = null; return; }
-    const pdfBlob = await ShelfStorage.getAsset(db,book.generation,episode.pdf,episodeIndex,episodeBlob);
-    if (!pdfBlob) throw Error('PDF 文件不存在');
-    documentPDF = await pdfjs.getDocument({data: new Uint8Array(await pdfBlob.arrayBuffer()), useSystemFonts:true}).promise;
-    if (closed) { documentPDF.destroy(); return; }
-    page = Math.min(Math.max(1, page), documentPDF.numPages);
-    updateToolbar();
-    book.progress[episode.id] = page;
-    (book.pageCounts ||= {})[episode.id] = documentPDF.numPages;
-    await ShelfStorage.saveProgress(db,book.seriesId,episode.id,page,documentPDF.numPages);
-    prepareAudio();
-    await drawPage();
-    say('左右滑动翻页 · 轻点播放 · 长按返回');
-  } catch (error) { say('无法打开 PDF：' + error.message + '。长按返回'); }
+  frame.reader = {
+    title: h(episode.title), series: h(book.title), number: index + 1,
+    cover: episode.coverBlob ? urlFor(episode.coverBlob) : book.coverBlob && urlFor(book.coverBlob),
+    episode, autoplay, timer, hasNext: index + 1 < book.episodes.length,
+    home: () => close(renderShelf),
+    directory: () => close(() => {
+      renderSeries(book);
+      const row = content.querySelectorAll('[data-episode]')[index];
+      row.classList.add('current');
+      row.scrollIntoView({block:'center'});
+    }),
+    next: remaining => close(() => renderReader(book, book.episodes[index + 1], true, remaining)),
+    async open() {
+      const pdfjs = await window.pdfReady;
+      const assets = book.episodeAssets?.[episode.id];
+      if (!assets) throw Error('请重新导入教材以使用按集存储格式');
+      const bundle = await ShelfStorage.getAsset(db,book.generation,assets[episode.pdf][0]);
+      const read = path => ShelfStorage.getAsset(db,book.generation,path,assets,bundle);
+      const file = await read(episode.pdf);
+      if (!frame.isConnected) return;
+      pdf = await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),ownerDocument:frame.contentDocument,useSystemFonts:true}).promise;
+      if (!frame.isConnected) { pdf.destroy(); return; }
+      return {pdf, read, page: autoplay ? 1 : Math.min(book.progress[episode.id] || 1, pdf.numPages)};
+    },
+    progress(page) {
+      book.progress[episode.id] = page;
+      (book.pageCounts ||= {})[episode.id] = pdf.numPages;
+      ShelfStorage.saveProgress(db,book.seriesId,episode.id,page,pdf.numPages)
+        .catch(error => notify('保存进度失败：' + error.message));
+    }
+  };
+  frame.srcdoc = readerHTML;
+  content.replaceChildren(frame);
+  frame.focus();
 }
 async function importBook(file, expectedSeriesId = null) {
   const started = Date.now(); let readMs = 0, writeMs = 0, index = 0, total = 0;
@@ -160,16 +104,29 @@ async function importBook(file, expectedSeriesId = null) {
   const existing = books.find(book => book.seriesId === manifest.seriesId);
   if (existing && !confirm(`《${manifest.title}》已存在，替换教材并保留对应分集的阅读进度？`)) return;
   const groups = manifest.episodes.map(ep => ({episode:ep, paths:[...new Set([ep.pdf,...Object.values(ep.pageAudio)])]}));
-  total = groups.reduce((sum,group) => sum + group.paths.length, manifest.cover ? 1 : 0);
+  total = groups.reduce((sum,group) => sum + group.paths.length + (group.episode.cover ? 1 : 0), manifest.cover ? 1 : 0);
   const generation = crypto.randomUUID(); let committed = false, coverBlob;
   try {
     const episodeAssets = Object.create(null);
-    if (manifest.cover) {
-      stage = '读取封面'; stageType = 'read'; stageStarted = Date.now();
-      try { coverBlob = new Blob([await (await ShelfCore.readEntry(file,entries.get(manifest.cover))).arrayBuffer()]); } finally { readMs += Date.now() - stageStarted; stageType = ''; }
-      index++;
+    async function readCover(path) {
+      stage = '读取封面 ' + path; stageType = 'read'; stageStarted = Date.now();
+      try {
+        const bytes = await (await ShelfCore.readEntry(file,entries.get(path))).arrayBuffer();
+        const blob = new Blob([bytes], {type:/\.png$/i.test(path) ? 'image/png' : 'image/jpeg'});
+        const image = new Image();
+        image.src = URL.createObjectURL(blob);
+        try { await image.decode(); }
+        catch { throw Error('封面无法显示：' + path); }
+        finally { URL.revokeObjectURL(image.src); }
+        index++;
+        return blob;
+      } finally { readMs += Date.now() - stageStarted; stageType = ''; }
     }
+    delete manifest.coverBlob;
+    if (manifest.cover) coverBlob = await readCover(manifest.cover);
     for (const group of groups) {
+      delete group.episode.coverBlob;
+      if (group.episode.cover) group.episode.coverBlob = await readCover(group.episode.cover);
       const batch = [];
       for (const path of group.paths) {
         stage = `读取第 ${manifest.episodes.indexOf(group.episode)+1} 集文件 ${batch.length+1} / ${group.paths.length}`;

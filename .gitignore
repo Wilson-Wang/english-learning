@@ -23,3 +23,21 @@ JourneyToTheWest/
 *.pt
 !EnglishShelfWeb/tests/fixtures/series-a.zip
 !EnglishShelfWeb/tests/fixtures/series-b.zip
+
+# 处理过程及教材产物保存在 LittleFox 和牛津树原目录。
+_processing/
+oxford_page_tools/cache/
+oxford_page_tools/staging/
+oxford_page_tools/final_*/
+oxford_page_tools/*_tmp/
+oxford_page_tools/sheets/
+oxford_page_tools/*_sheets/
+oxford_page_tools/zip_output/
+oxford_page_tools/ocr
+oxford_page_tools/ocr_regions
+littlefox_page_tools/staging/
+littlefox_page_tools/output/
+journey-west-build/covers/
+journey-west-build/timelines/
+journey-west-build/repaired/
+journey-west-build/tmp/
