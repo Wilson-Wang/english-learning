@@ -130,6 +130,9 @@ main:has(.listen){display:grid;place-items:center}
  .tall #status.sentences .feedback button{order:1;min-width:42%}
  .tall #status.sentences .feedback i{flex:none}
 }
+#hint:not([hidden]){max-height:23dvh}
+.line-actions{display:flex;gap:12px;justify-content:center;margin:6px auto 3px}
+.line-actions button{font-size:16px;min-height:44px}
 </style>
 <header id="topbar"></header><div id="reader"><main></main><div id="panel"><div id="hint"></div><div id="status" aria-live="polite"></div></div></div><footer></footer><dialog></dialog>
 <script>
@@ -151,13 +154,7 @@ const cfg=()=>data.prefs[m], save=()=>localStorage.setItem(key,JSON.stringify({.
 let ctx, decoded, node, offset=0, since=0, rate=1, idx=0
 const segmented=()=>m===2&&cfg().unit===1&&lines[j].length>0
 const sentence=()=>lines[j][idx]
-function clipBounds(){
- const rows=lines[j],s=sentence(),prev=rows[idx-1],next=rows[idx+1]
- return {
-  start:Math.max(0,s.start-.12,prev?(prev.end+s.start)/2:0),
-  end:Math.min(next?(s.end+next.start)/2:Infinity,s.end+.22)
- }
-}
+function clipBounds(){return host.clipBounds(lines[j],idx)}
 function stopClip(){
  if(!node)return
  offset+=(ctx.currentTime-since)*rate
@@ -355,6 +352,9 @@ if(stage.dataset.id!==j+'-'+listen){
 const hint=$('#hint')
 hint.hidden=!segmented()
 hint.textContent=segmented()?sentence().text:''
+if(segmented()){
+ hint.insertAdjacentHTML('beforeend','<div class="line-actions">'+btn(host.saved(j+1,idx)?'★ 已收藏':'☆ 收藏','host.toggleLine(j+1,idx);paint()')+btn('录音跟读','pause();host.record(j+1,idx)')+'</div>')
+}
 layout()
 const label=c.count?' · 第 '+round+' / '+(c.count<0?'∞':c.count)+(m===2?' 轮':' 遍'):''
 let msg={loading:'正在翻页…',voice:'正在听原音',compare:'对照原音',ready:'轻点播放',turn:'即将翻页',speak:'轮到你读啦！',repeat:'准备再听',missing:'本页没有音频',bad:'播放失败',block:'浏览器暂停了播放'}[phase]
@@ -485,13 +485,14 @@ function endGesture(e){
 stage.addEventListener('touchend',endGesture)
 stage.addEventListener('touchcancel',endGesture)
 stage.onclick=()=>{if(zoom===1)toggle()}
-document.onkeydown=e=>{if(modal.open)return;if(e.target.matches('.line')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();return}if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowRight')move(1);else if(e.key==='Escape')leave('directory')}
+document.onkeydown=e=>{if(modal.open)return;if(e.target.closest('button')&&['Enter',' '].includes(e.key))return;if(e.target.matches('.line')&&['Enter',' '].includes(e.key)){e.preventDefault();e.target.click();return}if(e.key===' '){e.preventDefault();toggle()}else if(e.key==='ArrowLeft')move(-1);else if(e.key==='ArrowRight')move(1);else if(e.key==='Escape')leave('directory')}
 document.onvisibilitychange=()=>{if(document.hidden){continueOnLoad=false;resume=false;pause()}}
 window.onpagehide=()=>{resume=false;pause()}
 $('#topbar').innerHTML=btn('<span class="back-label">返回</span>',"leave('directory')",false,6)+'<div class="chapter">正在打开教材…</div>'
 host.open().then(result=>{
  if(closed||!result)return
  source=result
- go(source.page-1,host.autoplay)
+ if(host.target){m=2;cfg().unit=1}
+ go(source.page-1,host.autoplay).then(()=>{if(host.target&&segmented()){idx=host.target.i;paint()}})
 }).catch(failure)
 </script></html>

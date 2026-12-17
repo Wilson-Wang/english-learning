@@ -1,7 +1,17 @@
-const CACHE_NAME = 'english-shelf-app-v18';
+const BUILD = 'b6b06b773f67';
+const CACHE_NAME = 'english-shelf-app-' + BUILD;
 const APP_FILES = ['./英语书架.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(APP_FILES)).then(() => self.skipWaiting()));
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll(APP_FILES.map(path => new Request(path, {cache:'reload'})));
+    const html = await cache.match(APP_FILES[0]);
+    if (!(await html.text()).includes("const BUILD = '" + BUILD + "';")) {
+      await caches.delete(CACHE_NAME);
+      throw Error('页面与离线版本不一致');
+    }
+    await self.skipWaiting();
+  })());
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('english-shelf-app-') && key !== CACHE_NAME).map(key => caches.delete(key)))).then(() => self.clients.claim()));
@@ -16,4 +26,8 @@ self.addEventListener('fetch', event => {
     if (event.request.mode === 'navigate' && url.pathname === new URL(self.registration.scope).pathname) return cache.match('./英语书架.html');
     return fetch(event.request);
   }));
+});
+
+self.addEventListener('message', event => {
+  if (event.data === 'version') event.source.postMessage({shelfBuild:BUILD});
 });

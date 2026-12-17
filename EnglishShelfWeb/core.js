@@ -83,6 +83,13 @@
     return m;
   }
   function swipeDirection(x1,y1,x2,y2){const dx=x2-x1,dy=y2-y1;return Math.abs(dx)>=50 && Math.abs(dx)>Math.abs(dy)*1.2?(dx<0?1:-1):0;}
-  const api = {readZip, readEntry, validateManifest, swipeDirection};
+function clipBounds(rows,idx){
+ const s=rows[idx],prev=rows[idx-1],next=rows[idx+1]
+ return {
+  start:Math.max(0,s.start-.12,prev?(prev.end+s.start)/2:0),
+  end:Math.min(next?(s.end+next.start)/2:Infinity,s.end+.22)
+ }
+}
+  const api = {clipBounds, readZip, readEntry, validateManifest, swipeDirection};
   if (typeof module !== 'undefined') module.exports = api; else root.ShelfCore = api;
 })(globalThis);

@@ -45,3 +45,19 @@ iframe{position:fixed;inset:0;width:100%;height:100%;background:#fff8e7;border:0
 
 .grid{grid-template-columns:repeat(auto-fill,minmax(min(180px,100%),1fr))}
 @media(max-width:680px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.review-open{justify-self:start;white-space:nowrap}
+.practice{width:min(94vw,560px);max-height:92dvh;border:0;border-radius:28px;padding:20px;background:#fffaf0;color:#374569;text-align:center;overflow-wrap:anywhere}
+.practice::backdrop{background:#18354a80}
+.practice header,.practice div{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:12px;margin-bottom:14px}
+.practice header{justify-content:space-between;font-size:21px;color:#116860}
+.practice button,.practice summary{min-height:44px;padding:10px 15px;font-size:16px;font-weight:700;border:0;border-radius:22px;background:#def4ef;color:#116860;box-shadow:0 3px #acdcd3;cursor:pointer}
+.practice .accent{background:#087e78;color:white;box-shadow:0 3px #105e5d}
+.practice [data-stop]{background:#ffe3c0;color:#9c4218;box-shadow:0 3px #efbb91}
+.practice blockquote{background:white;border-radius:20px;margin:12px 0;padding:20px;font-weight:700;font-size:clamp(21px,4vw,28px)}
+.practice output{display:block;color:#a84b13;margin:16px 0;font-weight:700}
+.practice p{font-size:14px;line-height:1.6}
+.practice details button{display:block;width:100%;text-align:left;margin-top:10px;background:white}
+@media(max-width:480px){.shelf-toolbar{padding-inline:8px}.review-open{padding:0 8px;font-size:14px}.practice{padding:12px}}
+.shelf-actions{display:flex;align-items:center;justify-self:end;gap:12px}
+.shelf-actions .nav-back{justify-content:center}
+@media(max-width:480px){.shelf-actions{gap:6px}.shelf-actions .nav-back{padding:0 6px;font-size:14px}.shelf-toolbar .shelf-title{font-size:18px}}
