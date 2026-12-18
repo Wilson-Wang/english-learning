@@ -1,0 +1,643 @@
+let ctx,
+  source,
+  serial = 0,
+  timer,
+  rec,
+  stream,
+  raf,
+  phase = '',
+  round = 1,
+  after,
+  bufferCache = {},
+  sleepAt = 0,
+  paused = null;
+const reviewing = () => view == 'review',
+  effective = () => (reviewing() ? reviewMode : mode),
+  seg = () => reviewing() || (mode == 2 && !C.unit && lines[page()]?.length > 0);
+function audio() {
+  ctx ||= new AudioContext();
+  if (ctx.state == 'suspended') ctx.resume();
+  return ctx;
+}
+function release() {
+  cancelAnimationFrame(raf);
+  stream?.getTracks().forEach((t) => t.stop());
+  stream = null;
+}
+function halt() {
+  serial++;
+  clearTimeout(timer);
+  if (source) {
+    source.onended = null;
+    source.stop();
+    source = null;
+  }
+  if (rec?.state == 'recording') rec.stop();
+  release();
+  phase = '';
+  paused = null;
+  round = 1;
+}
+function status(t) {
+  phase = t;
+  if (isStudy() && !dlg.open) paint();
+}
+function fail(t) {
+  halt();
+  status('');
+  toast(t);
+}
+async function buffer(k, mine) {
+  const r = item(k),
+    n = eps[r.a][r.e][r.p],
+    c = audio();
+  if (mine) return c.decodeAudioData(await clips[k].blob.arrayBuffer());
+  if (bufferCache[n]) return bufferCache[n];
+  const book = books[r.a],
+    ep = book.episodes[r.e];
+  const file = await ShelfStorage.getAsset(
+    db,
+    book.generation,
+    ep.pageAudio[r.p + 1],
+    book.episodeAssets[ep.id],
+  );
+  const decoded = await c.decodeAudioData(await file.arrayBuffer());
+  bufferCache = { [n]: decoded };
+  return decoded;
+}
+function sound(buf, start, end, speed, done, t, el) {
+  let node = (source = ctx.createBufferSource()),
+    stamp = ctx.currentTime;
+  node.buffer = buf;
+  node.playbackRate.value = speed;
+  node.connect(ctx.destination);
+  node.onended = () => {
+    if (t != serial) return;
+    source = null;
+    cancelAnimationFrame(raf);
+    done();
+  };
+  node.start(0, start, Math.max(0.01, end - start));
+  node.position = () => Math.min(end, start + (ctx.currentTime - stamp) * speed);
+  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el);
+  if (el) {
+    function update() {
+      el.value = node.position();
+      raf = requestAnimationFrame(update);
+    }
+    update();
+  }
+}
+async function listen(k, mine, whole, done, el, offset = 0) {
+  let t = serial,
+    r = item(k);
+  try {
+    let buf = await buffer(k, mine);
+    if (t != serial) return;
+    let bounds =
+      mine || whole ? { start: 0, end: buf.duration } : ShelfCore.clipBounds(lines[eps[r.a][r.e][r.p]], r.i);
+    let start = el && !mine ? r.start : bounds.start,
+      end = Math.min(buf.duration, el && !mine ? r.end : bounds.end);
+    if (end <= start) throw Error('时间轴超出音频');
+    sound(buf, start + offset, end, mine ? 1 : S.playback[effective()].speed, done, t, el);
+  } catch {
+    if (t == serial) fail('播放失败，请重试或检查教材音频');
+  }
+}
+function preview(k, mine = false) {
+  halt();
+  toast(mine ? '正在听我的录音' : '正在听原音');
+  listen(k, mine, false, () => toast('播放完毕'));
+}
+function finish() {
+  halt();
+  paint();
+}
+function demo() {
+  halt();
+  status('正在听原音');
+  listen(id(), false, false, finish);
+}
+function waitFor(seconds, cb) {
+  let end = performance.now() + seconds * 1000,
+    t = serial;
+  after = cb;
+  function tick() {
+    if (t != serial) return;
+    let n = (end - performance.now()) / 1000,
+      clock = q('.clock');
+    if (clock) {
+      clock.style.setProperty('--angle', (Math.max(n, 0) / seconds) * 360 + 'deg');
+      clock.innerHTML = '<b>' + Math.max(0, Math.ceil(n)) + '</b>';
+    }
+    if (n <= 0) {
+      cb();
+      return;
+    }
+    timer = setTimeout(tick, 60);
+    after.pause = () => () => waitFor(n, cb);
+  }
+  tick();
+}
+function skipWait() {
+  clearTimeout(timer);
+  after();
+}
+function toggle() {
+  if (paused) {
+    let cb = paused;
+    paused = null;
+    cb();
+    return;
+  }
+  if (source || phase == '轮到你读啦' || phase == '准备继续') {
+    const position = currentPosition();
+    let old = phase,
+      resume;
+    if (source) {
+      let n = source,
+        p = n.position();
+      n.onended = null;
+      n.stop();
+      source = null;
+      resume = () => n.resumeAt(p);
+    } else {
+      clearTimeout(timer);
+      resume = after.pause();
+    }
+    paused = () => {
+      status(old);
+      resume();
+    };
+    paused.position = position;
+    status('已暂停');
+    return;
+  }
+  if (phase) {
+    finish();
+    return;
+  }
+  start();
+}
+function start() {
+  halt();
+  audio();
+  run();
+}
+function run(position = 0) {
+  let m = effective();
+  if (!lines[page()]?.length) {
+    status('本页无音频');
+    if (m && Object.keys(books[B].episodes[E].pageAudio).length) waitFor(2, advance);
+    return;
+  }
+  status(m == 3 ? '第 ' + round + ' 遍' : '正在听原音');
+  listen(
+    id(),
+    false,
+    !seg(),
+    () => {
+      if (m == 0) {
+        if (!reviewing() && P + 1 == eps[B][E].length) remember(true);
+        return finish();
+      }
+      if (m == 2) {
+        if (C.auto && seg()) return record(true);
+        status('轮到你读啦');
+        waitFor((seg() ? cur().end - cur().start : bufferCache[page()].duration) * C.factor, postRead);
+        return;
+      }
+      if ((m == 3 && (C.repeat == 999 || round < C.repeat)) || (m == 4 && round < C.listen)) {
+        round++;
+        return delay(run);
+      }
+      advance();
+    },
+    null,
+    position,
+  );
+}
+function postRead() {
+  if (C.echo) {
+    status('对照原音');
+    listen(id(), false, !seg(), nextRound);
+  } else nextRound();
+}
+function nextRound() {
+  if (round < C.count) {
+    round++;
+    run();
+  } else advance();
+}
+function delay(cb) {
+  if (!S.playback[effective()].gap) return cb();
+  status('准备继续');
+  waitFor(S.playback[effective()].gap, cb);
+}
+function advance() {
+  if (reviewing()) return delay(() => step(1, true));
+  if (seg() && I + 1 < lines[page()].length) return step(1, true);
+  if (P + 1 == eps[B][E].length) {
+    remember(true);
+    if (
+      E + 1 < eps[B].length &&
+      (mode == 4 ? C.continuous : S.playback[mode].chain) &&
+      mode != 3 &&
+      sleepAt != -1
+    )
+      return delay(() => {
+        E++;
+        P = I = 0;
+        remember();
+        start();
+      });
+    sleepAt = 0;
+    finish();
+    sheet(
+      '本集完成',
+      card(
+        go('再学一次', 'closeSheet();P=I=0;remember();start()') +
+          (E + 1 < eps[B].length ? go('下一集', 'closeSheet();E++;P=I=0;remember();start()') : '') +
+          go('返回', 'closeSheet();back()'),
+      ),
+    );
+    return;
+  }
+  if ((mode == 2 && !C.next) || (mode == 3 && !C.repeatNext)) return finish();
+  delay(() => move(1, true));
+}
+function step(d, auto = false) {
+  halt();
+  if (reviewing()) {
+    if (at + d >= queue.length) {
+      paint();
+      sheet(
+        '本轮复习完成',
+        card(go('再练一轮', 'closeSheet();at=0;loadReview()') + go('返回我的练习', "route('list')")),
+      );
+      return;
+    }
+    at = Math.max(0, at + d);
+    loadReview();
+  } else {
+    I = Math.max(0, Math.min(lines[page()].length - 1, I + d));
+    remember();
+    paint();
+  }
+  if (auto) start();
+}
+function move(d, auto = !!phase && !paused && effective() != 0) {
+  halt();
+  if (reviewing()) return step(d, auto);
+  P = Math.max(0, Math.min(eps[B][E].length - 1, P + d));
+  I = 0;
+  remember();
+  paint();
+  if (auto) start();
+}
+function back() {
+  sleepAt = 0;
+  if (origin) {
+    origin = false;
+    loadReview();
+  } else if (reviewing()) route('list');
+  else {
+    route('series');
+    scrollTo(0, scrollY0);
+  }
+}
+let audioPosition = null;
+function currentPosition() {
+  if (reviewing()) return null;
+  return source && phase === '正在听原音' ? source.position() : (paused?.position ?? null);
+}
+function chooseMode() {
+  audioPosition = currentPosition();
+  sheet(
+    '选择学习模式',
+    card(
+      (reviewing() ? reviews : modes)
+        .map((t, i) => go(t, `selectMode(${i})`, effective() == i ? '✓' : ''))
+        .join(''),
+    ),
+  );
+}
+function selectMode(m) {
+  halt();
+  const preserve = (m == 4 || mode == 4) && audioPosition != null && !reviewing();
+  if (reviewing()) reviewMode = m;
+  else {
+    if (m === 4 && mode !== 4) C.previousMode = mode;
+    mode = S.mode = m;
+    save();
+    sleepAt = 0;
+  }
+  closeSheet();
+  if (preserve) {
+    let pos = audioPosition;
+    if (seg()) {
+      const rows = lines[page()];
+      I = rows.findIndex((row) => row.end > pos);
+      if (I < 0) I = rows.length - 1;
+      pos = Math.max(0, pos - ShelfCore.clipBounds(rows, I).start);
+      remember();
+    }
+    paused = () => run(pos);
+    paused.position = audioPosition;
+    phase = '已暂停';
+  }
+  paint();
+}
+function sleepMenu() {
+  sheet(
+    '定时停止',
+    card(
+      [10, 15, 20, 30, 60, -1, 0]
+        .map((v) =>
+          go(
+            v > 0 ? v + ' 分钟' : v ? '本集结束' : '关闭',
+            `sleepAt=${v > 0 ? 'Date.now()+' + v * 60000 : v};closeSheet()`,
+          ),
+        )
+        .join(''),
+    ),
+  );
+}
+setInterval(() => {
+  if (sleepAt > 0 && Date.now() >= sleepAt) {
+    sleepAt = 0;
+    finish();
+    toast('定时结束');
+  }
+}, 1000);
+function coach() {
+  let k = id(),
+    r = cur(),
+    mine = clips[k],
+    recording = phase == '录音中',
+    waiting = phase == '轮到你读啦',
+    compact = !seg();
+  let buttons = recording
+    ? row(
+        '<div class="wave red" id="live"></div>',
+        b('读完了', 'endRec()', 'rec', 'stop'),
+        b('取消', 'finish()'),
+      )
+    : waiting
+      ? row(b('重新听', 'start()', 'soft'), b('我读完了', 'skipWait()', 'primary', 'done'))
+      : phase == '准备继续'
+        ? b('立即继续', 'skipWait()', 'soft')
+        : seg()
+          ? row(
+              b('原音', 'demo()', 'teal', 'sound'),
+              b(mine ? '重录' : '录音', 'record(false)', 'soft', 'mic'),
+              mine && reviewing() ? b('我的录音', 'playMine()', 'teal', 'bars') : '',
+              mine ? b('对比', 'compareSheet()', 'soft', 'bars') : '',
+            )
+          : '';
+  return `<section class="coach card">${!compact && !reviewing() ? bar(star(k), '<div class="sentence">' + r.text + '</div>' + (mine ? b('', 'playMine()', 'teal', 'bars', '我的录音') : '<span style="width:44px"></span>')) : ''}
+${row(!reviewing() && !compact ? b('上一句', I ? 'step(-1)' : '', '', 'back') : '', `<span class="${recording ? 'red' : 'teal'}">${phase || (!compact ? '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句' : '轻点播放')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`, waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '', !reviewing() && !compact ? b('下一句', I < lines[page()].length - 1 ? 'step(1)' : '', '', 'next') : '', buttons)}</section>`;
+}
+function study() {
+  let rev = reviewing(),
+    n = eps[B][E].length,
+    r = cur(),
+    tall = books[B].episodes[E].pageOrientation?.[P + 1] == 'portrait',
+    m = effective(),
+    play = b(
+      '',
+      phase == '录音中' ? 'endRec()' : 'toggle()',
+      'play',
+      phase == '录音中' ? 'stop' : phase && !paused ? 'pause' : 'play',
+      phase == '录音中' ? '停止录音' : phase && !paused ? '暂停' : '播放',
+    );
+  let top = header(
+    rev ? '难句复习' : names[B][E],
+    b(rev ? '结束' : origin ? '复习' : '返回', 'back()', '', 'back'),
+    b('设置', `options(${m})`, '', 'gear'),
+    rev ? at + 1 + ' / ' + queue.length : '第 ' + (P + 1) + ' / ' + n + ' 页',
+  );
+  let center = rev
+    ? `<div class="deck"><progress value="${at + 1}" max="${queue.length}"></progress><div class="card pad">${bar(sub(titles[B] + ' · ' + names[B][E]), star(id()))}<div class="sentence">${r.text}</div>${b('查看原页', 'originalPage()', 'teal', 'book')}${coach()}</div><br>${row(b('再练练', 'queue.push(id());step(1)', 'soft', 'repeat'), b(done(id()) ? '恢复复习' : '已掌握', `master('${id()}')`, 'primary', 'done'))}</div>`
+    : m == 4
+      ? `<div class="deck stack">${cover(B, 'med')}<h2>${names[B][E]}</h2>${sub(titles[B] + ' · 第 ' + (E + 1) + ' 集')}<progress id="audioProgress" max="1" value="0"></progress>${phase || '纯听模式'}${b('返回图文', 'audioPosition=currentPosition();selectMode(C.previousMode||0)', 'soft', 'book')}${b(sleepAt > 0 ? Math.ceil((sleepAt - Date.now()) / 60000) + ' 分钟' : sleepAt ? '本集结束' : '定时', 'sleepMenu()', 'soft', 'clock')}</div>`
+      : `<div class="paperbox"><article class="paper" onclick="toggle()">正在打开教材…</article></div>${coach()}`;
+  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || P < n - 1 ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
+}
+setInterval(() => {
+  let p = q('#audioProgress');
+  if (p && source) p.value = source.position() / source.buffer.duration;
+}, 150);
+document.addEventListener('keydown', (event) => {
+  if (!isStudy() || document.querySelector('dialog[open]') || event.target.matches('input,select')) return;
+  if (event.key === ' ' && !event.target.closest('button')) {
+    event.preventDefault();
+    toggle();
+  }
+  if (event.key === 'ArrowLeft' && (reviewing() ? at : P)) move(-1);
+  if (event.key === 'ArrowRight' && (reviewing() || P + 1 < eps[B][E].length)) move(1);
+  if (event.key === 'Escape') back();
+});
+let touch;
+root.ontouchstart = (e) =>
+  (touch = e.target.closest('.paper') && e.touches.length == 1 ? e.touches[0] : null);
+root.ontouchend = (e) => {
+  if (!touch || visualViewport?.scale > 1) return;
+  let dx = e.changedTouches[0].clientX - touch.clientX;
+  if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - touch.clientY)) {
+    e.preventDefault();
+    move(dx > 0 ? -1 : 1);
+  }
+  touch = null;
+};
+function write(k, data) {
+  return new Promise((resolve, reject) => {
+    let tx = db.transaction('takes', 'readwrite'),
+      store = tx.objectStore('takes');
+    if (data) store.put(data, k);
+    else if (k == '*') store.clear();
+    else store.delete(k);
+    tx.oncomplete = () => {
+      if (data) clips[k] = data;
+      else if (k == '*') clips = {};
+      else delete clips[k];
+      resolve();
+    };
+    tx.onabort = () => reject(tx.error);
+  });
+}
+function removeTake(k) {
+  sheet(
+    '确认删除',
+    card(
+      b(k == '*' ? '删除全部录音' : '删除本句录音', `erase('${k}')`, 'cell red') + go('取消', 'closeSheet()'),
+    ) + label('不会影响教材与收藏。'),
+  );
+}
+async function erase(k) {
+  try {
+    await write(k);
+    closeSheet();
+    paint();
+    toast('已删除录音');
+  } catch {
+    toast('删除失败');
+  }
+}
+async function record(auto) {
+  if (!auto) halt();
+  let k = id(),
+    t = serial,
+    parts = [];
+  if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
+    return noMic(auto, '请使用支持录音的浏览器，通过 HTTPS 或 localhost 打开');
+  status('准备麦克风…');
+  try {
+    let a = audio(),
+      mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    if (t != serial) {
+      mic.getTracks().forEach((x) => x.stop());
+      return;
+    }
+    stream = mic;
+    let analyser = a.createAnalyser();
+    analyser.fftSize = 256;
+    a.createMediaStreamSource(mic).connect(analyser);
+    let arr = new Uint8Array(256),
+      mr = (rec = new MediaRecorder(mic));
+    mr.ondataavailable = (e) => parts.push(e.data);
+    mr.onerror = () => {
+      if (t == serial) fail('录音中断，原录音已保留');
+    };
+    mr.onstop = async () => {
+      if (t != serial) return;
+      clearTimeout(timer);
+      release();
+      status('保存中…');
+      try {
+        let blob = new Blob(parts, { type: mr.mimeType }),
+          buf = await a.decodeAudioData(await blob.arrayBuffer());
+        if (t != serial) return;
+        if (buf.duration < 0.35 || !buf.getChannelData(0).some((x) => Math.abs(x) > 0.012))
+          return fail('没有听清，请再录一次。原录音已保留');
+        await write(k, { blob, time: Date.now(), duration: buf.duration });
+        if (t != serial) return;
+        toast('已保存最新录音');
+        if (auto && C.compare) pair(nextRound);
+        else if (auto) postRead();
+        else finish();
+      } catch {
+        if (t == serial) fail('保存失败，原录音已保留');
+      }
+    };
+    mr.start();
+    status('录音中');
+    function draw() {
+      let el = q('#live');
+      if (!el) return;
+      analyser.getByteTimeDomainData(arr);
+      el.innerHTML = Array.from(
+        { length: 16 },
+        (_, i) => '<i style="height:' + Math.min(38, 4 + Math.abs(arr[i * 8] - 128) * 2) + 'px"></i>',
+      ).join('');
+      raf = requestAnimationFrame(draw);
+    }
+    draw();
+    waitFor(auto ? (cur().end - cur().start) * C.factor : 60, endRec);
+  } catch {
+    if (t == serial) noMic(auto, '麦克风不可用，请检查网站权限。仍可听原音。');
+  }
+}
+function noMic(auto, text) {
+  if (auto) {
+    C.auto = C.compare = false;
+    save();
+  }
+  fail(text);
+}
+function endRec() {
+  clearTimeout(timer);
+  if (rec?.state == 'recording') rec.stop();
+}
+function playMine() {
+  halt();
+  status('我的录音');
+  listen(id(), true, false, finish);
+}
+function pair(cb) {
+  status('对照原音');
+  listen(id(), false, false, () => {
+    timer = setTimeout(() => {
+      status('我的录音');
+      listen(id(), true, false, cb);
+    }, 500);
+  });
+}
+async function compareSheet() {
+  let k = id(),
+    r = clips[k];
+  sheet('声音对比', label('正在准备…'));
+  let t = serial;
+  try {
+    let [one, two] = await Promise.all([buffer(k, false), buffer(k, true)]);
+    if (t != serial) return;
+    function wave(buf, mine) {
+      let start = mine ? 0 : cur().start,
+        len = mine ? buf.duration : cur().end - start,
+        data = buf.getChannelData(0),
+        html = '';
+      for (let i = 0; i < 38; i++) {
+        let v = 0;
+        for (let j = 0; j < 120; j++)
+          v = Math.max(
+            v,
+            Math.abs(data[Math.floor((start + ((i + j / 120) * len) / 38) * buf.sampleRate)] || 0),
+          );
+        html += '<i style="height:' + Math.min(38, 4 + v * 80) + 'px"></i>';
+      }
+      return `<div class="pad">${bar('<b>' + (mine ? '我的录音' : '原音') + '</b>', sub(len.toFixed(1) + ' 秒'))}<div class="row teal">${b('', `sample(${mine})`, 'soft', 'play', '播放')}<div class="wave">${html}</div></div><input id="range${mine}" type="range" min="${start}" max="${start + len}" value="${start}" step=".01" onchange="sample(${mine},+this.value-this.min)"></div>`;
+    }
+    sheet(
+      '声音对比',
+      '<h3>' +
+        cur().text +
+        '</h3>' +
+        label(new Date(r.time).toLocaleString() + ' 录制') +
+        card(wave(one, false) + wave(two, true)) +
+        label('先听原音，间隔半秒再听自己的录音') +
+        row(b('连续对比', 'compareNow()', 'primary', 'play'), b('停止', 'halt()', 'soft', 'stop')) +
+        card(
+          switchRow('循环对比', 'loop').replace(
+            "change('loop'," + !C.loop + ')',
+            "C.loop=!C.loop;save();this.classList.toggle('yes')",
+          ),
+        ) +
+        row(b('重新录音', 'closeSheet();record(false)', 'teal'), b('删除录音', `removeTake('${k}')`, 'red')),
+    );
+  } catch {
+    toast('无法打开音频');
+  }
+}
+function sample(mine, offset = 0, cb = () => {}) {
+  halt();
+  listen(id(), mine, false, cb, q('#range' + mine), offset);
+}
+function compareNow() {
+  sample(false, 0, () => {
+    timer = setTimeout(
+      () =>
+        sample(true, 0, () => {
+          if (C.loop) timer = setTimeout(compareNow, 500);
+        }),
+      500,
+    );
+  });
+}
+document.onvisibilitychange = () => {
+  if (document.hidden) {
+    settingsPause = null;
+    halt();
+    if (isStudy()) paint();
+  }
+};
+window.onpagehide = halt;

@@ -6,3 +6,18 @@ test('migrates legacy books and preserves progress and bytes',async()=>{const re
 test('staged replacement stays invisible until commit and discarded files leave old data intact',async()=>{const db=await storage.open('test-storage-failure');await storage.putAsset(db,'old','book.pdf',new Blob(['original']));await storage.commit(db,meta,'old');await storage.saveProgress(db,'s','1',8,16);await storage.putAsset(db,'staged','book.pdf',new Blob(['incomplete']));assert.equal((await storage.list(db))[0].generation,'old');await storage.deleteGeneration(db,'staged');const books=await storage.list(db);assert.equal(books[0].generation,'old');assert.equal(books[0].progress['1'],8);assert.equal(books[0].pageCounts['1'],16);assert.equal(await (await storage.getAsset(db,'old','book.pdf')).text(),'original');db.close()});
 test('multiple series keep independent assets and progress',async()=>{const db=await storage.open('test-storage-many');for(let i=0;i<5;i++){await storage.putAsset(db,'v'+i,'book.pdf',new Blob(['content'+i]));await storage.commit(db,{...meta,seriesId:'series'+i},'v'+i);await storage.saveProgress(db,'series'+i,'1',i+1,16)}const books=await storage.list(db);assert.equal(books.length,5);for(const b of books)assert.equal(b.progress['1'],Number(b.seriesId.slice(-1))+1);db.close()});
 test('writes a batch of assets in a single transaction',async()=>{const db=await storage.open('test-batch');let writes=0;const counted={transaction(...args){if(args[0]==='assets'&&args[1]==='readwrite')writes++;return db.transaction(...args)}};const index=await storage.putAssets(counted,'batch',[{path:'a',blob:new Blob(['one'])},{path:'b',blob:new Blob(['two'])}]);assert.equal(writes,1);const count=await new Promise((resolve,reject)=>{const r=db.transaction('assets').objectStore('assets').count();r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});assert.equal(count,1);assert.equal(await(await storage.getAsset(db,'batch','a',index)).text(),'one');assert.equal(await(await storage.getAsset(db,'batch','b',index)).text(),'two');db.close()});
+test('v2 upgrade preserves progress and keeps the last valid recording per sentence',async()=>{
+ const req=indexedDB.open('upgrade04',2)
+ req.onupgradeneeded=()=>{for(const name of ['books','catalog','assets','progress'])req.result.createObjectStore(name)}
+ const old=await new Promise(resolve=>req.onsuccess=()=>resolve(req.result))
+ old.transaction('progress','readwrite').objectStore('progress').put({page:12},'old')
+ old.close()
+ const db=await storage.open('upgrade04')
+ const stored=db.transaction('progress').objectStore('progress').get('old')
+ assert.equal(await new Promise(resolve=>stored.onsuccess=()=>resolve(stored.result.page)),12)
+ const takes=db.transaction('takes','readwrite').objectStore('takes')
+ takes.put({time:1},'a');takes.put({time:2},'a');takes.put({time:3},'b')
+ assert.deepEqual(await storage.loadTakes(db,k=>k==='a'),{a:{time:2}})
+ assert.deepEqual(await storage.loadTakes(db,()=>true),{a:{time:2}})
+ db.close()
+})

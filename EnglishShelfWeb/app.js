@@ -15,89 +15,6 @@ function setImportStatus(message, done = 0, total = 0, closable = false, detail 
 }
 function hideImportStatus() { document.querySelector('#import-status').hidden = true; }
 document.querySelector('#import-status .import-close').onclick = hideImportStatus;
-async function refresh() {
-  books = await ShelfStorage.list(db);
-  const valid = reviewItems().map(item => item.key);
-  if (valid.length !== savedLines().length) localStorage.setItem(favoritesKey, JSON.stringify(valid));
-}
-function clearUrls() { activeUrls.forEach(URL.revokeObjectURL); activeUrls = []; }
-function urlFor(blob) { const url = URL.createObjectURL(blob); activeUrls.push(url); return url; }
-function cover(book) { return `<div class="cover">${book.coverBlob ? `<img src="${urlFor(book.coverBlob)}" alt="">` : `<svg class="cover-mark" viewBox="0 0 36 42" aria-hidden="true"><path fill="currentColor" d="M8 2h20a4 4 0 0 1 4 4v25a4 4 0 0 0 0 7H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6Zm0 3a3 3 0 0 0-3 3v21a6 6 0 0 1 3-1h19V5H8Zm0 26a3 3 0 0 0 0 6h20a7 7 0 0 1 0-6H8Z"/></svg><strong>${h(book.title)}</strong>`}</div>`; }
-function renderShelf() {
-  clearUrls(); document.body.classList.remove('series-view');
-  content.innerHTML = `<div class="shelf-toolbar"><button class="nav-back review-open">★ 难句</button><h1 class="shelf-title">我的书架</h1><div class="shelf-actions"><button class="nav-back" data-about>关于</button><button class="add-book" data-import aria-label="导入剧集">＋</button></div></div>${books.length ? `<div class="grid">${books.map((book,i) => `<button class="book" data-book="${i}" aria-label="${h(book.title)}，${book.episodes.length} 集">${cover(book)}<h3>${h(book.title)}</h3><p>${book.episodes.length} 集</p></button>`).join('')}</div>` : `<div class="empty"><h2>一起读故事吧！</h2><p>选择教材 ZIP，把第一本书放上书架</p><button class="empty-import" data-import>导入剧集</button></div>`}`;
-  content.querySelector('[data-about]').onclick = showAbout;
-  queueMicrotask(applyPendingUpdate);
-  content.querySelector('.review-open').onclick = () => openPractice();
-  content.querySelectorAll('[data-book]').forEach(el => {
-    const book = books[Number(el.dataset.book)];
-    el.onclick = () => renderSeries(book);
-    el.oncontextmenu = async e => { e.preventDefault(); if (!confirm(`删除《${book.title}》及其阅读进度和收藏？`)) return; try { await ShelfStorage.remove(db, book.seriesId); await refresh(); renderShelf(); notify('已删除剧集'); } catch(error) { notify('删除失败：' + error.message); } };
-  });
-}
-function renderSeries(book) {
-  clearUrls(); document.body.classList.add('series-view');
-  content.innerHTML = `<div class="series-nav"><button class="nav-back" id="back"><svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5L8 12L15 19" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg><span>返回</span></button><div class="series-actions"><button class="series-update" id="update-series">更新剧集</button><button class="series-delete" id="delete-series">删除</button></div></div><div class="series-card"><div class="series-top">${cover(book)}<div><h1>${h(book.title)}</h1><p>${book.episodes.length} 集</p></div></div><div class="episodes">${book.episodes.map((ep,i) => `<button class="episode" data-episode="${i}">${ep.coverBlob ? `<img class="episode-cover" loading="lazy" src="${urlFor(ep.coverBlob)}" alt="">` : ''}<span class="episode-info"><small>第 ${i+1} 集</small><strong>${h(ep.title)}</strong></span><span class="episode-progress">${book.progress[ep.id] ? `第 ${book.progress[ep.id]}${book.pageCounts?.[ep.id] ? ` / ${book.pageCounts[ep.id]}` : ''} 页` : '尚未阅读'}</span><span class="row-chevron">›</span></button>`).join('')}</div></div>`;
-  content.querySelector('#back').onclick = renderShelf;
-  content.querySelector('#update-series').onclick = () => { if (!importing) { updateSeriesId = book.seriesId; fileInput.click(); } };
-  content.querySelector('#delete-series').onclick = async () => {
-    if (!confirm(`删除《${book.title}》及其阅读进度和收藏？`)) return;
-    try { await ShelfStorage.remove(db, book.seriesId); await refresh(); renderShelf(); notify('已删除剧集'); }
-    catch(error) { notify('删除失败：' + error.message); }
-  };
-  content.querySelectorAll('[data-episode]').forEach(el => el.onclick = () => renderReader(book, book.episodes[Number(el.dataset.episode)]));
-}
-async function renderReader(book, episode, autoplay = false, timer = 0, target = null) {
-  clearUrls();
-  if (book.formatVersion !== 2) return notify('请点「更新剧集」，导入带逐句时间轴的新版教材');
-  const frame = document.createElement('iframe');
-  frame.title = '英语阅读器';
-  const index = book.episodes.indexOf(episode);
-  let pdf;
-  function close(action) {
-    frame.remove();
-    pdf?.destroy();
-    action();
-  }
-  frame.reader = {
-    target,
-    saved: (page, i) => savedLines().includes(lineKey(book, episode, page, i)),
-    toggleLine: (page, i) => toggleLine(lineKey(book, episode, page, i)),
-    clipBounds: ShelfCore.clipBounds,
-    record: (page, i) => openPractice({book, episode, page, i}),
-    title: h(episode.title), series: h(book.title), number: index + 1,
-    cover: episode.coverBlob ? urlFor(episode.coverBlob) : book.coverBlob && urlFor(book.coverBlob),
-    episode, autoplay, timer, hasNext: index + 1 < book.episodes.length,
-    directory: () => close(() => {
-      renderSeries(book);
-      const row = content.querySelectorAll('[data-episode]')[index];
-      row.setAttribute('aria-current', 'true');
-      row.scrollIntoView({block:'center'});
-    }),
-    next: remaining => close(() => renderReader(book, book.episodes[index + 1], true, remaining)),
-    async open() {
-      const pdfjs = await window.pdfReady;
-      const assets = book.episodeAssets?.[episode.id];
-      if (!assets) throw Error('请重新导入教材以使用按集存储格式');
-      const bundle = await ShelfStorage.getAsset(db,book.generation,assets[episode.pdf][0]);
-      const read = path => ShelfStorage.getAsset(db,book.generation,path,assets,bundle);
-      const file = await read(episode.pdf);
-      if (!frame.isConnected) return;
-      pdf = await pdfjs.getDocument({data:new Uint8Array(await file.arrayBuffer()),ownerDocument:frame.contentDocument,useSystemFonts:true}).promise;
-      if (!frame.isConnected) { pdf.destroy(); return; }
-      return {pdf, read, page: target ? target.page : autoplay ? 1 : Math.min(book.progress[episode.id] || 1, pdf.numPages)};
-    },
-    progress(page) {
-      book.progress[episode.id] = page;
-      (book.pageCounts ||= {})[episode.id] = pdf.numPages;
-      ShelfStorage.saveProgress(db,book.seriesId,episode.id,page,pdf.numPages)
-        .catch(error => notify('保存进度失败：' + error.message));
-    }
-  };
-  frame.srcdoc = readerHTML;
-  content.replaceChildren(frame);
-  frame.focus();
-}
 async function importBook(file, expectedSeriesId = null) {
   const started = Date.now(); let readMs = 0, writeMs = 0, index = 0, total = 0;
   let stage = '读取教材目录', stageStarted = started, stageType = '';
@@ -116,6 +33,7 @@ async function importBook(file, expectedSeriesId = null) {
   if (existing && !confirm(`《${manifest.title}》已存在，替换教材并保留对应分集的阅读进度？`)) return;
   const groups = manifest.episodes.map(ep => ({episode:ep, paths:[...new Set([ep.pdf,...Object.values(ep.pageAudio)])]}));
   total = groups.reduce((sum,group) => sum + group.paths.length + (group.episode.cover ? 1 : 0), manifest.cover ? 1 : 0);
+  manifest.importedAt = Date.now();
   const generation = crypto.randomUUID(); let committed = false, coverBlob;
   try {
     const episodeAssets = Object.create(null);

@@ -4,7 +4,7 @@ let pendingBuild, registration, checking = false;
 
 function applyPendingUpdate() {
   if (!pendingBuild || checking || document.hidden || importing ||
-      !document.querySelector('.shelf-toolbar') || document.querySelector('dialog[open], #import-status:not([hidden])')) return;
+      !['home','prefs'].includes(view) || document.querySelector('dialog[open], #import-status:not([hidden])')) return;
   location.reload();
 }
 
@@ -12,11 +12,11 @@ function showAbout() {
   const dialog = document.createElement('dialog');
   dialog.className = 'practice';
   dialog.innerHTML = `<header><strong>关于英语书架</strong><button>关闭</button></header>
-    <h2>英语书架 · v0.3</h2><p>构建版本 ${BUILD}</p>
-    <p>五种学习模式 · 难句复习 · 录音对比</p>
+    <h2>英语书架 · v0.4</h2><p>构建版本 ${BUILD}</p>
+    <p>自动跟读录音 · 难句复习 · 声音对比</p>
     <output aria-live="polite"></output>
     <div><button class="accent" data-check>检查更新</button><button data-force>强制更新</button></div>
-    <p>强制更新会重新下载并打开应用，保留本机教材、进度和收藏。</p>`;
+    <p>强制更新会重新下载并打开应用，保留本机教材、进度、收藏和录音。</p>`;
   document.body.append(dialog);
   const status = dialog.querySelector('output');
   const actions = dialog.querySelectorAll('[data-check],[data-force]');

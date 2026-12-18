@@ -1,20 +1,27 @@
-const {test} = require('node:test');
+const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const fs = require('node:fs');
-
-test('favorites distinguish books, survive reload and skip changed sentences', () => {
-  const books = ['a','b'].map(seriesId => ({seriesId, episodes:[{id:'one',pageSentences:{1:[{text:'Hello'}]}}]}));
-  const data = new Map();
-  const load = () => vm.runInNewContext(fs.readFileSync('practice.js','utf8')+'\n({toggleLine,lineKey,reviewItems})',
-    {books, localStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}});
-  const {toggleLine,lineKey} = load();
-  const keys = books.map(b=>lineKey(b,b.episodes[0],1,0));
-  keys.forEach(toggleLine);
-  const {reviewItems} = load();
-  assert.deepEqual(Array.from(reviewItems(),item=>item.key),keys.slice().reverse());
-  books[0].episodes[0].pageSentences[1][0].text = 'Changed';
-  assert.equal(reviewItems().length,1);
-  toggleLine(keys[1]);
-  assert.equal(reviewItems().length,0);
+test('v0.3 favorites migrate across books, preserve exact sentence and skip changed text', () => {
+  const books = ["a'b", 'b'].map((seriesId) => ({
+    seriesId,
+    episodes: [{ id: 'one', pageSentences: { 12: [{ text: "It's Pip!" }] } }],
+  }));
+  const data = new Map([
+    [
+      'EnglishShelf.sentences.v1',
+      JSON.stringify(books.map((book) => JSON.stringify([book.seriesId, 'one', 12, 0, "It's Pip!"]))),
+    ],
+  ]);
+  const locations = new Map(books.map((b, a) => [JSON.stringify([b.seriesId, 'one']), [a, 0]]));
+  const { sentenceKey, item, initialPreferences } = vm.runInNewContext(
+    fs.readFileSync('library.js', 'utf8') + '\n({sentenceKey,item,initialPreferences})',
+    { books, locations, h: (t) => t, defaults: {}, localStorage: { getItem: (k) => data.get(k) } },
+  );
+  const { fav } = initialPreferences();
+  assert.equal(fav[0], sentenceKey(0, 0, 11, 0));
+  assert.equal(fav[0].includes("'"), false);
+  assert.equal(item(fav[1]).a, 1);
+  books[0].episodes[0].pageSentences[12][0].text = 'Changed';
+  assert.equal(item(fav[0]), null);
 });

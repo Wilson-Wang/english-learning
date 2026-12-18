@@ -1,6 +1,6 @@
 # EnglishShelfWeb
 
-**v15**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，双指缩放 PDF。跟读默认不再听一次，自动进入下一页，不连续播放下一集。更新已有安装时，联网打开，等更新提示后关闭再重开。编辑 reader.html、shelf.css 或 JS 后运行 `node build.cjs` 同步单文件页面，递增 sw.js 缓存版本，再复制英语书架.html 和 sw.js 到仓库根目录的 docs 发布。
+**v0.4**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，双指缩放 PDF。跟读默认不再听一次，自动进入下一页，不连续播放下一集。联网打开后自动检查更新，手动更新入口在「设置 → 关于英语书架」。
 
 离线英语教材阅读 Web App，面向 iPad Safari 和添加到主屏幕后的独立 Web App。教材包是 ZIP；教材目录、剧集 PDF、逐页 MP3 和阅读进度保存在 IndexedDB。
 
@@ -14,8 +14,10 @@
 
 - `app.js` 的 `importBook`：逐集读取条目、统计读取和写入耗时，并调用 `putAssets`。
 - `storage.js` 的 `putAssets`：生成文件偏移索引，并将一集的数据合成为一个 Blob、一次写入 `assets`。
-- `app.js` 的阅读页面：按偏移从剧集 Blob 取出当前 PDF 或音频。
-- `sw.js`：离线缓存版本号。修改静态应用资源后递增 `CACHE_NAME`，让已安装的 Web App 获取新版本。
+- `library.js` 加载教材、渲染 PDF 并迁移收藏。
+- `practice.js` 管理书架、复习队列、偏好设置和进度。
+- `player.js` 处理阅读、复习、逐句播放、录音和回放。
+- `sw.js`：离线缓存。构建时根据静态资源内容自动生成版本号，让已安装的 Web App 获取新版本。
 
 ### 为什么需要显式物化 ZIP 条目
 
@@ -51,6 +53,6 @@ npm install
 npm test
 ```
 
-修改 `英语书架.html`、`app.js`、`core.js` 或图标等离线资源后，递增 `sw.js` 中的缓存版本，再将静态文件部署到 HTTPS 网站。iPad 主屏幕应用联网启动并更新后即可使用新版本。
+修改 `英语书架.html`、`app.js`、`core.js` 或图标等离线资源后，运行 `bash publish-pages.sh`，再将静态文件部署到 HTTPS 网站。iPad 主屏幕应用联网启动并更新后即可使用新版本。
 
 更完整的安装、离线验证和数据保管说明见 [`使用说明.md`](使用说明.md)。
