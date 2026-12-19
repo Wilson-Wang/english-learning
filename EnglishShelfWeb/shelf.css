@@ -767,3 +767,35 @@ h3 {
 #toast:empty {
   display: none !important;
 }
+nav{gap:clamp(0px,6vw,100px)}
+nav button{padding:0 12px}
+.reviewbar{padding-bottom:0}
+.reviewbar+.body{padding-top:14px}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.trend{display:flex;align-items:flex-end;padding:20px;overflow:auto;gap:5px}
+.trend>div{flex:1;min-width:19px;text-align:center;font-size:12px}
+.trend i{background:var(--t);display:block;max-width:45px;border-radius:7px;margin:0 auto 6px}
+.prompt{font:600 clamp(26px,4vw,42px)/1.35 Georgia;text-align:center;padding:7vh 0}
+.download{display:block;text-align:center;line-height:46px}
+.paperbox{overflow:hidden;touch-action:none}
+.paper{position:relative;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.region,.word-hit{position:absolute}
+.region{border-radius:5px}
+.region.lit{background:#ffcb3559;outline:2px solid #efa70c80;mix-blend-mode:multiply}
+.splitter{display:none}
+#jump{max-width:80px;background:white;padding:10px;border-radius:12px;color:#18353a}
+.seg{flex-wrap:wrap}
+#study header [role=button]{cursor:pointer}
+#study header small{text-decoration:underline;text-underline-offset:3px}
+.locked button:not(.unlocked),.locked header{pointer-events:none;opacity:.4}
+.night{--gray:#b3bfca;--t:#70d9cd;background:#141a20;color:#f2f4f5;color-scheme:dark}
+.night :is(header,footer,nav,.card,dialog,dialog>.bar,.dock,.coach,.seg,.search,.seg .yes,#study,.clock b){background:#232e37;color:#eef5f5}
+.night .primary,.night .play,.night .hero,.night .selected{color:#113831}
+.night .hero small{color:#355464}
+.night header>div:nth-child(2){color:white}
+.night .seg .yes{background:#137f76}
+@media(orientation:landscape) and (min-width:760px){
+.portrait .splitter{display:block;width:20px;min-width:20px;height:100%;background:linear-gradient(#b1bfbd,#b1bfbd) center/4px 65px no-repeat;cursor:col-resize;touch-action:none}
+.portrait .coach{width:var(--panel)}
+}
+@media(max-width:660px){nav{gap:1vw}nav button{padding:0 7px;flex-direction:column;gap:0}.reviewbar .bar{flex-wrap:wrap}.seg button{min-width:64px}.cell{flex-wrap:wrap}}

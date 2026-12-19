@@ -30,7 +30,19 @@ async function importBook(file, expectedSeriesId = null) {
   const manifest = ShelfCore.validateManifest(JSON.parse(await (await ShelfCore.readEntry(file,entries.get('manifest.json'))).text()),entries);
   if (expectedSeriesId && manifest.seriesId !== expectedSeriesId) throw Error('所选教材包不属于当前剧集，请选择对应的更新包');
   const existing = books.find(book => book.seriesId === manifest.seriesId);
-  if (existing && !confirm(`《${manifest.title}》已存在，替换教材并保留对应分集的阅读进度？`)) return;
+  manifest.bytes=file.size;
+  const estimate=await globalThis.navigator?.storage?.estimate?.();
+  if(estimate?.quota && [...entries.values()].reduce((n,e)=>n+e.unpacked,0)>estimate.quota-estimate.usage)throw Error('剩余空间不足，请清理后重试');
+  if(existing){
+    const old=new Map(existing.episodes.map(e=>[e.id,e]))
+    let added=0,changed=0
+    for(const ep of manifest.episodes){
+      if(!old.has(ep.id))added++
+      else if(JSON.stringify(old.get(ep.id).pageSentences)!==JSON.stringify(ep.pageSentences)||old.get(ep.id).title!==ep.title)changed++
+      old.delete(ep.id)
+    }
+    if(!confirm(`更新《${manifest.title}》？新增 ${added} 集，标题或句子变化 ${changed} 集，移除 ${old.size} 集。无法匹配的收藏和录音保留待关联。`))return
+  }
   const groups = manifest.episodes.map(ep => ({episode:ep, paths:[...new Set([ep.pdf,...Object.values(ep.pageAudio)])]}));
   total = groups.reduce((sum,group) => sum + group.paths.length + (group.episode.cover ? 1 : 0), manifest.cover ? 1 : 0);
   manifest.importedAt = Date.now();
@@ -92,4 +104,4 @@ async function importBook(file, expectedSeriesId = null) {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-import]') && !importing) { updateSeriesId = null; fileInput.click(); } });
 fileInput.onchange = async () => { const file = fileInput.files[0], expectedSeriesId = updateSeriesId; fileInput.value = ''; updateSeriesId = null; if (!file || importing) return; importing = true; let finished = false, failed = false; try { finished = await importBook(file, expectedSeriesId); } catch(e) { failed = true; setImportStatus('导入失败：' + (e.message || e.name), 0, 0, true, lastImportDetail); } finally { importing = false; if (!failed && !finished) hideImportStatus(); } };
-(async () => { try { db = await ShelfStorage.open(); await ShelfStorage.migrate(db,title => notify('正在转换已有教材：' + title)); await refresh(); renderShelf(); } catch(e) { content.textContent = '无法打开或转换本地书架，原有教材未被删除：' + e.message; } })();
+(async () => { try { db = await ShelfStorage.open(); await ShelfStorage.migrate(db,title => notify('正在转换已有教材：' + title)); await loadLearning(); await refresh(); renderShelf(); } catch(e) { content.textContent = '无法打开或转换本地书架，原有教材未被删除：' + e.message; } })();

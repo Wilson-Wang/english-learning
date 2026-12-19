@@ -82,16 +82,6 @@ let titles = [],
   eps = [],
   lines = [],
   locations = new Map();
-function save() {
-  try {
-    localStorage.setItem(
-      key,
-      JSON.stringify({ cfg: C, mode: S.mode, fav: S.fav, done: S.done, sort: S.sort, playback: S.playback }),
-    );
-  } catch (error) {
-    notify('无法保存收藏和偏好，请检查可用空间');
-  }
-}
 const page = () => eps[B][E][P],
   id = () => sentenceKey(B, E, P, I);
 const cur = () => item(id()),
@@ -139,17 +129,17 @@ dlg.oncancel = (e) => {
 function nav(n) {
   return (
     '<nav>' +
-    ['书架', '练习', '设置']
+    ['书架', '练习','学习', '设置']
       .map((t, i) =>
-        b(t, `route('${['home', 'list', 'prefs'][i]}')`, n == i ? 'active' : '', ['book', 'star', 'gear'][i]),
+        b(t, `route('${['home', 'list','stats', 'prefs'][i]}')`, n == i ? 'active' : '', ['book', 'star','bars', 'gear'][i]),
       )
       .join('') +
     '</nav>'
   );
 }
 function route(v) {
-  halt();
-  if (v != 'read') releasePDF();
+  flushTime();halt();
+  if (v != 'read'){releasePDF();lastPaper=null;locked=false}
   if (dlg.open) {
     dlg.close();
     document.body.append(q('#toast'));
@@ -164,10 +154,11 @@ function isStudy() {
 function paint() {
   document.body.style.setProperty('--size', C.size + 'px');
   document.body.style.setProperty('--bg', ['#fffaf0', '#f3f5f8', '#e9f2e8'][C.bg]);
-  root.innerHTML = { home, series, list, prefs, read: study, review: study }[view]();
+  root.innerHTML = { home, series, list, prefs, stats, cards, read: study, review: study }[view]();
   if (view == 'list') renderList();
   if (view == 'series') q('.search').value = epQuery;
-  if (view == 'read') displayPDF();
+  if(view=='read'){displayPDF();readerTools()}
+  applyDisplay();
   if (view == 'home') queueMicrotask(applyPendingUpdate);
 }
 function home() {
@@ -234,13 +225,13 @@ function manage() {
   );
 }
 function manageBook(i) {
-  sheet(titles[i], card(go('更新剧集', `importZip(${i})`) + b('删除教材', `deleteBook(${i})`, 'cell red')));
+  sheet(titles[i], card(go('重置单集进度',`resetEpisode(${i})`)+go('更新剧集', `importZip(${i})`) + b('删除教材', `deleteBook(${i})`, 'cell red')));
 }
 async function deleteBook(i) {
-  if (!confirm('删除《' + books[i].title + '》及其阅读进度、收藏和录音？')) return;
+  if (!confirm('删除《' + books[i].title + '》？保留学习数据，重新导入同一教材后恢复。')) return;
   closeSheet();
   try {
-    await ShelfStorage.remove(db, books[i].seriesId);
+    await ShelfStorage.remove(db, books[i].seriesId,true);
     await refresh();
     route('home');
   } catch (e) {
@@ -315,15 +306,15 @@ function remember(end = false) {
 }
 function list() {
   return (
-    header('我的练习') +
+    header('我的练习') + reviewBar()+
     `<div class="body narrow"><div class="seg">${['收藏句子', '我的录音', '已掌握'].map((t, i) => b(t + ' ' + sets(i).length, `halt();tab=${i};search='';paint()`, tab == i ? 'yes' : '')).join('')}</div><input class="search" placeholder="搜索句子或教材" oninput="search=this.value;renderList()"><div class="bar"><select aria-label="筛选教材" onchange="filter=+this.value;renderList()">${['全部教材', ...titles].map((t, i) => `<option value="${i - 1}" ${filter == i - 1 ? 'selected' : ''}>${t}</option>`).join('')}</select>${b(['最近收藏', '最近录音', '教材顺序'][sort] + ' ﹀', 'sort=(sort+1)%3;paint()', 'teal')}</div><div id="rows" class="card"></div><div class="dock">${row(b('随机练习', 'begin(true)', 'soft'), b('开始复习', 'begin(false)', 'primary', 'play'))}</div></div>` +
     nav(1)
   );
 }
 function sets(t) {
   return t == 1
-    ? Object.keys(clips).sort((a, b) => clips[b].time - clips[a].time)
-    : S.fav.filter((k) => done(k) == (t == 2));
+    ? Object.keys(clips).filter(k=>item(k)).sort((a, b) => clips[b].time - clips[a].time)
+    : S.fav.filter((k) => item(k)&&done(k) == (t == 2));
 }
 function results() {
   return sets(tab)
@@ -345,13 +336,14 @@ function star(k) {
 }
 function mark(k) {
   if (phase == '录音中') return toast('请先结束录音');
-  if (fav(k)) {
+  const previousDone=done(k);if (fav(k)) {
     S.fav = S.fav.filter((x) => x != k);
     S.done = S.done.filter((x) => x != k);
-  } else S.fav.unshift(k);
+  } else {S.fav.unshift(k);eventLog('favorite',k)}
   save();
   paint();
-  toast(fav(k) ? '已收藏' : '已取消收藏');
+  if(fav(k))toast('已收藏')
+  else undoMessage('已取消收藏',()=>{S.fav.unshift(k);if(previousDone)S.done.push(k);save();paint()})
 }
 function renderList() {
   q('.search').value = search;
@@ -386,7 +378,7 @@ function actions(k) {
   );
 }
 function master(k) {
-  let was = done(k);
+  let was = done(k); const prevPlan=learn.schedule[k];if(was)delete learn.schedule[k];const logged=was?null:eventLog('master',k);
   if (!fav(k)) S.fav.unshift(k);
   S.done = was ? S.done.filter((x) => x != k) : [k, ...S.done];
   save();
@@ -396,7 +388,7 @@ function master(k) {
   toast((was ? '已恢复到收藏' : '已掌握') + '　撤销');
   q('#toast').style.pointerEvents = 'auto';
   q('#toast').onclick = () => {
-    S.done = was ? [k, ...S.done] : S.done.filter((x) => x != k);
+    if(prevPlan)learn.schedule[k]=prevPlan;if(logged)undoEvent(logged);S.done = was ? [k, ...S.done] : S.done.filter((x) => x != k);
     save();
     paint();
     toast('已撤销');
@@ -437,10 +429,10 @@ function prefs() {
     label('显示') +
     card(go('阅读背景与字号', 'options(5)')) +
     label('数据与存储') +
-    card(go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.4')) +
+    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.5')) +
     label('学习数据仅保存在当前设备') +
     '</div>' +
-    nav(2)
+    nav(3)
   );
 }
 function space() {
@@ -507,7 +499,7 @@ function options(m) {
     m == 5
       ? opt('跟读文字', 'size', [19, 23, 28], '', ['小', '标准', '大']) +
           opt('阅读背景', 'bg', [0, 1, 2], '', ['暖白', '浅灰', '薄荷'])
-      : opt('播放速度', 'speed', [0.75, 0.9, 1, 1.2, 1.5], '×') +
+      : opt('播放速度', 'speed', [0.5,0.75,0.8, 0.9, 1,1.1, 1.2, 1.5], '×') +
           (m == 2
             ? opt('跟读方式', 'unit', [0, 1], '', ['按句跟读', '按页跟读']) +
               opt('留给我读的时间', 'factor', [1, 1.5, 2, 3], ' 倍') +

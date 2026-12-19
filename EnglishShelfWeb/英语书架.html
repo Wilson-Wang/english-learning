@@ -769,6 +769,38 @@ h3 {
 #toast:empty {
   display: none !important;
 }
+nav{gap:clamp(0px,6vw,100px)}
+nav button{padding:0 12px}
+.reviewbar{padding-bottom:0}
+.reviewbar+.body{padding-top:14px}
+.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.trend{display:flex;align-items:flex-end;padding:20px;overflow:auto;gap:5px}
+.trend>div{flex:1;min-width:19px;text-align:center;font-size:12px}
+.trend i{background:var(--t);display:block;max-width:45px;border-radius:7px;margin:0 auto 6px}
+.prompt{font:600 clamp(26px,4vw,42px)/1.35 Georgia;text-align:center;padding:7vh 0}
+.download{display:block;text-align:center;line-height:46px}
+.paperbox{overflow:hidden;touch-action:none}
+.paper{position:relative;touch-action:none;user-select:none;-webkit-touch-callout:none}
+.region,.word-hit{position:absolute}
+.region{border-radius:5px}
+.region.lit{background:#ffcb3559;outline:2px solid #efa70c80;mix-blend-mode:multiply}
+.splitter{display:none}
+#jump{max-width:80px;background:white;padding:10px;border-radius:12px;color:#18353a}
+.seg{flex-wrap:wrap}
+#study header [role=button]{cursor:pointer}
+#study header small{text-decoration:underline;text-underline-offset:3px}
+.locked button:not(.unlocked),.locked header{pointer-events:none;opacity:.4}
+.night{--gray:#b3bfca;--t:#70d9cd;background:#141a20;color:#f2f4f5;color-scheme:dark}
+.night :is(header,footer,nav,.card,dialog,dialog>.bar,.dock,.coach,.seg,.search,.seg .yes,#study,.clock b){background:#232e37;color:#eef5f5}
+.night .primary,.night .play,.night .hero,.night .selected{color:#113831}
+.night .hero small{color:#355464}
+.night header>div:nth-child(2){color:white}
+.night .seg .yes{background:#137f76}
+@media(orientation:landscape) and (min-width:760px){
+.portrait .splitter{display:block;width:20px;min-width:20px;height:100%;background:linear-gradient(#b1bfbd,#b1bfbd) center/4px 65px no-repeat;cursor:col-resize;touch-action:none}
+.portrait .coach{width:var(--panel)}
+}
+@media(max-width:660px){nav{gap:1vw}nav button{padding:0 7px;flex-direction:column;gap:0}.reviewbar .bar{flex-wrap:wrap}.seg button{min-width:64px}.cell{flex-wrap:wrap}}
 </style></head>
 <body><main><div id="content"></div></main>
 <input id="file" type="file" accept=".zip,application/zip" hidden><div id="toast" role="status"></div><div id="import-status" class="import-overlay" role="status" aria-live="polite" hidden><div class="import-card"><div class="import-message"></div><p class="import-detail"></p><progress hidden></progress><button class="import-close" type="button" hidden>关闭</button></div></div><script>
@@ -781,6 +813,12 @@ window.pdfReady = import(URL.createObjectURL(new Blob([pdfModule], {type:'text/j
 });
 </script><script>
 (function (root) {
+const tableCRC=Array.from({length:256},(_,v)=>{for(let i=0;i<8;i++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v})
+async function crc(blob){
+ let value=-1
+ for(const byte of new Uint8Array(await blob.arrayBuffer()))value=tableCRC[(value^byte)&255]^(value>>>8)
+ return (value^-1)>>>0
+}
   async function readZip(file) {
     const tailStart = Math.max(0, file.size - 65557);
     const tail = new DataView(await file.slice(tailStart, file.size).arrayBuffer());
@@ -800,7 +838,7 @@ window.pdfReady = import(URL.createObjectURL(new Blob([pdfModule], {type:'text/j
       const name = new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset + p + 46, nameLength));
       if (flags & 1) throw Error('不支持加密的 ZIP');
       if (entries.has(name)) throw Error('ZIP 中存在重复文件：' + name);
-      if (!name.endsWith('/')) entries.set(name, {method, size, unpacked, offset:localOffset});
+      if (!name.endsWith('/')) entries.set(name, {name, method, size, unpacked, checksum:data.getUint32(p+16,true), offset:localOffset});
       p += 46 + nameLength + extra + comment;
     }
     return entries;
@@ -816,6 +854,7 @@ window.pdfReady = import(URL.createObjectURL(new Blob([pdfModule], {type:'text/j
     else if (entry.method === 8) result = await new Response(source.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
     else throw Error('不支持的 ZIP 压缩方式');
     if (result.size !== entry.unpacked) throw Error('ZIP 文件解压长度不正确');
+    if (await crc(result) !== entry.checksum) throw Error('文件校验失败 · ' + entry.name);
     return result;
   }
   function validateManifest(m, files) {
@@ -823,13 +862,17 @@ window.pdfReady = import(URL.createObjectURL(new Blob([pdfModule], {type:'text/j
     const resource = path => {
       if (!valid(path) || path.startsWith('/') || path.includes('\\') || path.split('/').some(x => !x || x === '.' || x === '..') || !files.has(path)) throw Error('教材包缺少文件或路径无效：' + path);
     };
-    if (m.formatVersion !== 2) throw Error('请导入带逐句时间轴的新版教材（formatVersion: 2）');
+    if (![2,3].includes(m.formatVersion)) throw Error('请导入带逐句时间轴的新版完整教材（formatVersion 2 或 3）');
     if (!valid(m.seriesId) || !valid(m.title) || !Array.isArray(m.episodes) || !m.episodes.length) throw Error('manifest.json 的剧集信息无效');
     function cover(path) {
       resource(path);
       if (!/\.(png|jpe?g)$/i.test(path)) throw Error('封面请使用 PNG 或 JPEG：' + path);
     }
     if (m.cover) cover(m.cover);
+    function rect(r){return Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[0]>=0&&r[1]>=0&&r[2]>0&&r[3]>0&&r[0]+r[2]<=1.00001&&r[1]+r[3]<=1.00001}
+    if(m.dictionary)for(const v of Object.values(m.dictionary)){
+      if(!v||['meaning','ipa','lemma','sense'].some(k=>v[k]!=null&&typeof v[k]!=='string'))throw Error('词典字段错误')
+    }
     const ids = new Set();
     for (const e of m.episodes) {
       if (!valid(e.id) || !valid(e.title) || ids.has(e.id) || !e.pageAudio || typeof e.pageAudio !== 'object' || Array.isArray(e.pageAudio)) throw Error('分集信息无效或 ID 重复');
@@ -855,6 +898,8 @@ window.pdfReady = import(URL.createObjectURL(new Blob([pdfModule], {type:'text/j
         for (const [i, row] of rows.entries()) {
           if (!valid(row?.text) || !Number.isFinite(row.start) || !Number.isFinite(row.end) ||
               row.start < end || row.end <= row.start) throw Error(label + '第 ' + (i+1) + ' 句文字或时间范围无效');
+          if(row.regions&&(!Array.isArray(row.regions)||!row.regions.every(rect)))throw Error(label+'句子坐标无效')
+          if(row.words&&(!Array.isArray(row.words)||!row.words.every(w=>valid(w.text)&&rect(w.rect)&&((w.start==null&&w.end==null)||(Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.start>=row.start&&w.end>w.start&&w.end<=row.end)))))throw Error(label+'单词坐标无效')
           end = row.end;
         }
       }
@@ -872,12 +917,12 @@ function clipBounds(rows,idx){
   end:Math.min(next?(s.end+next.start)/2:Infinity,s.end+.22)
  }
 }
-  const api = {clipBounds, readZip, readEntry, validateManifest, swipeDirection};
+  const api = {crc, clipBounds, readZip, readEntry, validateManifest, swipeDirection};
   if (typeof module !== 'undefined') module.exports = api; else root.ShelfCore = api;
 })(globalThis);
 </script><script>
 (function(root){
-  function open(name='english-shelf-web') { return new Promise((resolve,reject)=>{const req=indexedDB.open(name,3);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('books'))db.createObjectStore('books',{keyPath:'seriesId'});db.createObjectStore('takes');if(db.objectStoreNames.contains('catalog'))return;db.createObjectStore('catalog',{keyPath:'seriesId'});db.createObjectStore('assets',{keyPath:['generation','path']});db.createObjectStore('progress',{keyPath:['seriesId','episodeId']});};req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result)};req.onblocked=()=>reject(Error("请关闭其他英语书架窗口后刷新，以完成数据库升级"));req.onerror=()=>reject(req.error);}); }
+  function open(name='english-shelf-web') { return new Promise((resolve,reject)=>{const req=indexedDB.open(name,4);req.onupgradeneeded=()=>{const db=req.result;if(!db.objectStoreNames.contains('books'))db.createObjectStore('books',{keyPath:'seriesId'});db.createObjectStore('events',{keyPath:'uuid'});db.createObjectStore('learning');if(!db.objectStoreNames.contains('takes'))db.createObjectStore('takes');if(db.objectStoreNames.contains('catalog'))return;db.createObjectStore('catalog',{keyPath:'seriesId'});db.createObjectStore('assets',{keyPath:['generation','path']});db.createObjectStore('progress',{keyPath:['seriesId','episodeId']});};req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result)};req.onblocked=()=>reject(Error("请关闭其他英语书架窗口后刷新，以完成数据库升级"));req.onerror=()=>reject(req.error);}); }
   function txDone(tx){return new Promise((resolve,reject)=>{tx.oncomplete=()=>resolve();tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error || Error('数据库操作中断'));});}
   function request(req){return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
   function range(value){return IDBKeyRange.bound([value,''],[value,[]]);}
@@ -889,7 +934,7 @@ function clipBounds(rows,idx){
   function deleteRange(store,key){const req=store.openKeyCursor(range(key));req.onsuccess=()=>{const cursor=req.result;if(cursor){store.delete(cursor.primaryKey);cursor.continue();}};}
   async function deleteGeneration(db,generation){const tx=db.transaction('assets','readwrite');deleteRange(tx.objectStore('assets'),generation);await txDone(tx);}
   async function commit(db,manifest,generation,legacyProgress=null){const tx=db.transaction(['catalog','progress','books'],'readwrite');const catalog=tx.objectStore('catalog'), progress=tx.objectStore('progress');const ids=new Set(manifest.episodes.map(e=>e.id));const req=progress.openKeyCursor(range(manifest.seriesId));req.onsuccess=()=>{const c=req.result;if(c){if(!ids.has(c.key[1]))progress.delete(c.primaryKey);c.continue();}};if(legacyProgress)for(const [episodeId,page] of Object.entries(legacyProgress))if(ids.has(episodeId))progress.put({seriesId:manifest.seriesId,episodeId,page});catalog.put({...manifest,generation});if(legacyProgress)tx.objectStore('books').delete(manifest.seriesId);await txDone(tx);}
-  async function remove(db,seriesId){const read=db.transaction('catalog','readonly');const book=await request(read.objectStore('catalog').get(seriesId));const tx=db.transaction(['catalog','assets','progress'],'readwrite');tx.objectStore('catalog').delete(seriesId);deleteRange(tx.objectStore('assets'),book.generation);deleteRange(tx.objectStore('progress'),seriesId);await txDone(tx);}
+  async function remove(db,seriesId,keep=false){const read=db.transaction('catalog','readonly');const book=await request(read.objectStore('catalog').get(seriesId));const tx=db.transaction(['catalog','assets','progress'],'readwrite');tx.objectStore('catalog').delete(seriesId);deleteRange(tx.objectStore('assets'),book.generation);if(!keep)deleteRange(tx.objectStore('progress'),seriesId);await txDone(tx);}
   async function migrate(db,onProgress=()=>{}){const keys=await request(db.transaction('books','readonly').objectStore('books').getAllKeys());for(const key of keys){const old=await request(db.transaction('books','readonly').objectStore('books').get(key));if(!old)continue;onProgress(old.title);const generation=crypto.randomUUID();try{for(const [path,bytes] of Object.entries(old.files))await putAsset(db,generation,path,new Blob([bytes]));const {files,progress,pageCounts,...manifest}=old;if(old.cover)manifest.coverBlob=new Blob([files[old.cover]]);await commit(db,manifest,generation,progress || {});}catch(error){await deleteGeneration(db,generation);throw error;}}}
   async function loadTakes(db,valid){
    const tx=db.transaction('takes','readwrite'),takes={},req=tx.objectStore('takes').openCursor()
@@ -900,7 +945,7 @@ function clipBounds(rows,idx){
    }
    await txDone(tx);return takes
   }
-  const api={open,list,loadTakes,putAsset,putAssets,getAsset,saveProgress,deleteGeneration,commit,remove,migrate};if(typeof module!=='undefined')module.exports=api;else root.ShelfStorage=api;
+  const api={open,list,request,txDone,loadTakes,putAsset,putAssets,getAsset,saveProgress,deleteGeneration,commit,remove,migrate};if(typeof module!=='undefined')module.exports=api;else root.ShelfStorage=api;
 })(globalThis);
 </script><script>
 function initialPreferences() {
@@ -955,8 +1000,7 @@ async function refresh() {
     book.episodes.map((ep, e) => {
       locations.set(JSON.stringify([book.seriesId, ep.id]), [a, e]);
       const count =
-        book.pageCounts?.[ep.id] ||
-        Object.keys(ep.pageOrientation || {}).length ||
+        Object.keys(ep.pageOrientation || {}).length || book.pageCounts?.[ep.id] ||
         Math.max(1, ...Object.keys(ep.pageAudio));
       const pages = Array.from({ length: count }, (_, p) => lines.push(ep.pageSentences?.[p + 1] || []) - 1);
       if (book.progress[ep.id]) {
@@ -978,9 +1022,9 @@ async function refresh() {
       return pages;
     }),
   );
-  S.fav = S.fav.filter((k) => item(k));
+
   S.done = S.done.filter((k) => fav(k));
-  clips = await ShelfStorage.loadTakes(db, (k) => !!item(k));
+  clips = await ShelfStorage.loadTakes(db, () => true);
   save();
 }
 function renderSeries(book) {
@@ -1033,7 +1077,7 @@ async function displayPDF() {
     q('#study').classList.toggle('portrait', canvas.height > canvas.width);
     box.style.aspectRatio = canvas.width + '/' + canvas.height;
     box.style.width = 'min(100cqw,' + (100 * canvas.width) / canvas.height + 'cqh)';
-    box.replaceChildren(canvas);
+    box.replaceChildren(canvas);attachPage(box);
   }
   if (canvas?.pageNumber === p) {
     show();
@@ -1176,16 +1220,6 @@ let titles = [],
   eps = [],
   lines = [],
   locations = new Map();
-function save() {
-  try {
-    localStorage.setItem(
-      key,
-      JSON.stringify({ cfg: C, mode: S.mode, fav: S.fav, done: S.done, sort: S.sort, playback: S.playback }),
-    );
-  } catch (error) {
-    notify('无法保存收藏和偏好，请检查可用空间');
-  }
-}
 const page = () => eps[B][E][P],
   id = () => sentenceKey(B, E, P, I);
 const cur = () => item(id()),
@@ -1233,17 +1267,17 @@ dlg.oncancel = (e) => {
 function nav(n) {
   return (
     '<nav>' +
-    ['书架', '练习', '设置']
+    ['书架', '练习','学习', '设置']
       .map((t, i) =>
-        b(t, `route('${['home', 'list', 'prefs'][i]}')`, n == i ? 'active' : '', ['book', 'star', 'gear'][i]),
+        b(t, `route('${['home', 'list','stats', 'prefs'][i]}')`, n == i ? 'active' : '', ['book', 'star','bars', 'gear'][i]),
       )
       .join('') +
     '</nav>'
   );
 }
 function route(v) {
-  halt();
-  if (v != 'read') releasePDF();
+  flushTime();halt();
+  if (v != 'read'){releasePDF();lastPaper=null;locked=false}
   if (dlg.open) {
     dlg.close();
     document.body.append(q('#toast'));
@@ -1258,10 +1292,11 @@ function isStudy() {
 function paint() {
   document.body.style.setProperty('--size', C.size + 'px');
   document.body.style.setProperty('--bg', ['#fffaf0', '#f3f5f8', '#e9f2e8'][C.bg]);
-  root.innerHTML = { home, series, list, prefs, read: study, review: study }[view]();
+  root.innerHTML = { home, series, list, prefs, stats, cards, read: study, review: study }[view]();
   if (view == 'list') renderList();
   if (view == 'series') q('.search').value = epQuery;
-  if (view == 'read') displayPDF();
+  if(view=='read'){displayPDF();readerTools()}
+  applyDisplay();
   if (view == 'home') queueMicrotask(applyPendingUpdate);
 }
 function home() {
@@ -1328,13 +1363,13 @@ function manage() {
   );
 }
 function manageBook(i) {
-  sheet(titles[i], card(go('更新剧集', `importZip(${i})`) + b('删除教材', `deleteBook(${i})`, 'cell red')));
+  sheet(titles[i], card(go('重置单集进度',`resetEpisode(${i})`)+go('更新剧集', `importZip(${i})`) + b('删除教材', `deleteBook(${i})`, 'cell red')));
 }
 async function deleteBook(i) {
-  if (!confirm('删除《' + books[i].title + '》及其阅读进度、收藏和录音？')) return;
+  if (!confirm('删除《' + books[i].title + '》？保留学习数据，重新导入同一教材后恢复。')) return;
   closeSheet();
   try {
-    await ShelfStorage.remove(db, books[i].seriesId);
+    await ShelfStorage.remove(db, books[i].seriesId,true);
     await refresh();
     route('home');
   } catch (e) {
@@ -1409,15 +1444,15 @@ function remember(end = false) {
 }
 function list() {
   return (
-    header('我的练习') +
+    header('我的练习') + reviewBar()+
     `<div class="body narrow"><div class="seg">${['收藏句子', '我的录音', '已掌握'].map((t, i) => b(t + ' ' + sets(i).length, `halt();tab=${i};search='';paint()`, tab == i ? 'yes' : '')).join('')}</div><input class="search" placeholder="搜索句子或教材" oninput="search=this.value;renderList()"><div class="bar"><select aria-label="筛选教材" onchange="filter=+this.value;renderList()">${['全部教材', ...titles].map((t, i) => `<option value="${i - 1}" ${filter == i - 1 ? 'selected' : ''}>${t}</option>`).join('')}</select>${b(['最近收藏', '最近录音', '教材顺序'][sort] + ' ﹀', 'sort=(sort+1)%3;paint()', 'teal')}</div><div id="rows" class="card"></div><div class="dock">${row(b('随机练习', 'begin(true)', 'soft'), b('开始复习', 'begin(false)', 'primary', 'play'))}</div></div>` +
     nav(1)
   );
 }
 function sets(t) {
   return t == 1
-    ? Object.keys(clips).sort((a, b) => clips[b].time - clips[a].time)
-    : S.fav.filter((k) => done(k) == (t == 2));
+    ? Object.keys(clips).filter(k=>item(k)).sort((a, b) => clips[b].time - clips[a].time)
+    : S.fav.filter((k) => item(k)&&done(k) == (t == 2));
 }
 function results() {
   return sets(tab)
@@ -1439,13 +1474,14 @@ function star(k) {
 }
 function mark(k) {
   if (phase == '录音中') return toast('请先结束录音');
-  if (fav(k)) {
+  const previousDone=done(k);if (fav(k)) {
     S.fav = S.fav.filter((x) => x != k);
     S.done = S.done.filter((x) => x != k);
-  } else S.fav.unshift(k);
+  } else {S.fav.unshift(k);eventLog('favorite',k)}
   save();
   paint();
-  toast(fav(k) ? '已收藏' : '已取消收藏');
+  if(fav(k))toast('已收藏')
+  else undoMessage('已取消收藏',()=>{S.fav.unshift(k);if(previousDone)S.done.push(k);save();paint()})
 }
 function renderList() {
   q('.search').value = search;
@@ -1480,7 +1516,7 @@ function actions(k) {
   );
 }
 function master(k) {
-  let was = done(k);
+  let was = done(k); const prevPlan=learn.schedule[k];if(was)delete learn.schedule[k];const logged=was?null:eventLog('master',k);
   if (!fav(k)) S.fav.unshift(k);
   S.done = was ? S.done.filter((x) => x != k) : [k, ...S.done];
   save();
@@ -1490,7 +1526,7 @@ function master(k) {
   toast((was ? '已恢复到收藏' : '已掌握') + '　撤销');
   q('#toast').style.pointerEvents = 'auto';
   q('#toast').onclick = () => {
-    S.done = was ? [k, ...S.done] : S.done.filter((x) => x != k);
+    if(prevPlan)learn.schedule[k]=prevPlan;if(logged)undoEvent(logged);S.done = was ? [k, ...S.done] : S.done.filter((x) => x != k);
     save();
     paint();
     toast('已撤销');
@@ -1531,10 +1567,10 @@ function prefs() {
     label('显示') +
     card(go('阅读背景与字号', 'options(5)')) +
     label('数据与存储') +
-    card(go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.4')) +
+    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.5')) +
     label('学习数据仅保存在当前设备') +
     '</div>' +
-    nav(2)
+    nav(3)
   );
 }
 function space() {
@@ -1601,7 +1637,7 @@ function options(m) {
     m == 5
       ? opt('跟读文字', 'size', [19, 23, 28], '', ['小', '标准', '大']) +
           opt('阅读背景', 'bg', [0, 1, 2], '', ['暖白', '浅灰', '薄荷'])
-      : opt('播放速度', 'speed', [0.75, 0.9, 1, 1.2, 1.5], '×') +
+      : opt('播放速度', 'speed', [0.5,0.75,0.8, 0.9, 1,1.1, 1.2, 1.5], '×') +
           (m == 2
             ? opt('跟读方式', 'unit', [0, 1], '', ['按句跟读', '按页跟读']) +
               opt('留给我读的时间', 'factor', [1, 1.5, 2, 3], ' 倍') +
@@ -1683,7 +1719,9 @@ function release() {
   stream = null;
 }
 function halt() {
+  if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel()
   serial++;
+  after = null;
   clearTimeout(timer);
   if (source) {
     source.onended = null;
@@ -1709,7 +1747,22 @@ async function buffer(k, mine) {
   const r = item(k),
     n = eps[r.a][r.e][r.p],
     c = audio();
-  if (mine) return c.decodeAudioData(await clips[k].blob.arrayBuffer());
+  if(mine){
+ const decoded=await c.decodeAudioData(await clips[k].blob.arrayBuffer())
+ const samples=decoded.getChannelData(0)
+ let start=0,end=samples.length
+ if(C.trim){
+ const pad=Math.round(decoded.sampleRate*.15)
+ start=Math.max(0,samples.findIndex(v=>Math.abs(v)>.014)-pad)
+ while(end>start&&Math.abs(samples[end-1])<.014)end--
+ end=Math.min(samples.length,end+pad)
+ if(end-start<decoded.sampleRate*.25){start=0;end=samples.length}
+ }
+ const output=c.createBuffer(1,end-start,decoded.sampleRate)
+ const trimmed=output.getChannelData(0);trimmed.set(samples.subarray(start,end))
+ if(C.gain){const peak=trimmed.reduce((max,v)=>Math.max(max,Math.abs(v)),0);const gain=Math.min(4,.85/peak);for(let n=0;n<trimmed.length;n++)trimmed[n]*=gain}
+ return output
+}
   if (bufferCache[n]) return bufferCache[n];
   const book = books[r.a],
     ep = book.episodes[r.e];
@@ -1723,10 +1776,10 @@ async function buffer(k, mine) {
   bufferCache = { [n]: decoded };
   return decoded;
 }
-function sound(buf, start, end, speed, done, t, el) {
+function sound(buf, start, end, speed, done, t, el,whole,begin) {
   let node = (source = ctx.createBufferSource()),
     stamp = ctx.currentTime;
-  node.buffer = buf;
+  node.buffer = buf;node.whole=whole;node.begin=begin;node.limit=end;
   node.playbackRate.value = speed;
   node.connect(ctx.destination);
   node.onended = () => {
@@ -1737,7 +1790,7 @@ function sound(buf, start, end, speed, done, t, el) {
   };
   node.start(0, start, Math.max(0.01, end - start));
   node.position = () => Math.min(end, start + (ctx.currentTime - stamp) * speed);
-  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el);
+  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el,whole,begin);
   if (el) {
     function update() {
       el.value = node.position();
@@ -1757,7 +1810,7 @@ async function listen(k, mine, whole, done, el, offset = 0) {
     let start = el && !mine ? r.start : bounds.start,
       end = Math.min(buf.duration, el && !mine ? r.end : bounds.end);
     if (end <= start) throw Error('时间轴超出音频');
-    sound(buf, start + offset, end, mine ? 1 : S.playback[effective()].speed, done, t, el);
+    sound(buf, start + offset, end, mine ? C.voiceRate||1 : S.playback[effective()].speed, done, t, el,whole,start);
   } catch {
     if (t == serial) fail('播放失败，请重试或检查教材音频');
   }
@@ -1808,7 +1861,7 @@ function toggle() {
     cb();
     return;
   }
-  if (source || phase == '轮到你读啦' || phase == '准备继续') {
+  if (source || (phase == '本页无音频' && after) || phase == '轮到你读啦' || phase == '准备继续') {
     const position = currentPosition();
     let old = phase,
       resume;
@@ -1856,7 +1909,7 @@ function run(position = 0) {
     !seg(),
     () => {
       if (m == 0) {
-        if (!reviewing() && P + 1 == eps[B][E].length) remember(true);
+        if (!reviewing()) completePage();
         return finish();
       }
       if (m == 2) {
@@ -1881,7 +1934,7 @@ function postRead() {
     listen(id(), false, !seg(), nextRound);
   } else nextRound();
 }
-function nextRound() {
+function nextRound() {eventLog('round',id());
   if (round < C.count) {
     round++;
     run();
@@ -1895,8 +1948,7 @@ function delay(cb) {
 function advance() {
   if (reviewing()) return delay(() => step(1, true));
   if (seg() && I + 1 < lines[page()].length) return step(1, true);
-  if (P + 1 == eps[B][E].length) {
-    remember(true);
+  completePage(); if (P + 1 == eps[B][E].length) {
     if (
       E + 1 < eps[B].length &&
       (mode == 4 ? C.continuous : S.playback[mode].chain) &&
@@ -1953,7 +2005,7 @@ function move(d, auto = !!phase && !paused && effective() != 0) {
   paint();
   if (auto) start();
 }
-function back() {
+function back() {locked=false;
   sleepAt = 0;
   if (origin) {
     origin = false;
@@ -2079,7 +2131,7 @@ function study() {
     ? `<div class="deck"><progress value="${at + 1}" max="${queue.length}"></progress><div class="card pad">${bar(sub(titles[B] + ' · ' + names[B][E]), star(id()))}<div class="sentence">${r.text}</div>${b('查看原页', 'originalPage()', 'teal', 'book')}${coach()}</div><br>${row(b('再练练', 'queue.push(id());step(1)', 'soft', 'repeat'), b(done(id()) ? '恢复复习' : '已掌握', `master('${id()}')`, 'primary', 'done'))}</div>`
     : m == 4
       ? `<div class="deck stack">${cover(B, 'med')}<h2>${names[B][E]}</h2>${sub(titles[B] + ' · 第 ' + (E + 1) + ' 集')}<progress id="audioProgress" max="1" value="0"></progress>${phase || '纯听模式'}${b('返回图文', 'audioPosition=currentPosition();selectMode(C.previousMode||0)', 'soft', 'book')}${b(sleepAt > 0 ? Math.ceil((sleepAt - Date.now()) / 60000) + ' 分钟' : sleepAt ? '本集结束' : '定时', 'sleepMenu()', 'soft', 'clock')}</div>`
-      : `<div class="paperbox"><article class="paper" onclick="toggle()">正在打开教材…</article></div>${coach()}`;
+      : `<div class="paperbox"><article class="paper">正在打开教材…</article></div>${coach()}`;
   return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || P < n - 1 ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
 }
 setInterval(() => {
@@ -2087,7 +2139,7 @@ setInterval(() => {
   if (p && source) p.value = source.position() / source.buffer.duration;
 }, 150);
 document.addEventListener('keydown', (event) => {
-  if (!isStudy() || document.querySelector('dialog[open]') || event.target.matches('input,select')) return;
+  if (locked || !isStudy() || document.querySelector('dialog[open]') || event.target.matches('input,select')) return;
   if (event.key === ' ' && !event.target.closest('button')) {
     event.preventDefault();
     toggle();
@@ -2096,18 +2148,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowRight' && (reviewing() || P + 1 < eps[B][E].length)) move(1);
   if (event.key === 'Escape') back();
 });
-let touch;
-root.ontouchstart = (e) =>
-  (touch = e.target.closest('.paper') && e.touches.length == 1 ? e.touches[0] : null);
-root.ontouchend = (e) => {
-  if (!touch || visualViewport?.scale > 1) return;
-  let dx = e.changedTouches[0].clientX - touch.clientX;
-  if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - touch.clientY)) {
-    e.preventDefault();
-    move(dx > 0 ? -1 : 1);
-  }
-  touch = null;
-};
 function write(k, data) {
   return new Promise((resolve, reject) => {
     let tx = db.transaction('takes', 'readwrite'),
@@ -2133,6 +2173,7 @@ function removeTake(k) {
   );
 }
 async function erase(k) {
+  if(k==='*'&&!confirm('全部录音将被永久清除，请确认已备份。'))return;
   try {
     await write(k);
     closeSheet();
@@ -2178,7 +2219,7 @@ async function record(auto) {
         if (t != serial) return;
         if (buf.duration < 0.35 || !buf.getChannelData(0).some((x) => Math.abs(x) > 0.012))
           return fail('没有听清，请再录一次。原录音已保留');
-        await write(k, { blob, time: Date.now(), duration: buf.duration });
+        await write(k, { blob, time: Date.now(), duration: buf.duration });eventLog('take',k);
         if (t != serial) return;
         toast('已保存最新录音');
         if (auto && C.compare) pair(nextRound);
@@ -2188,12 +2229,16 @@ async function record(auto) {
         if (t == serial) fail('保存失败，原录音已保留');
       }
     };
-    mr.start();
+    let voicedAt=0;mr.start();
     status('录音中');
     function draw() {
       let el = q('#live');
       if (!el) return;
       analyser.getByteTimeDomainData(arr);
+ if(C.silence){
+ if(arr.some(x=>Math.abs(x-128)>5))voicedAt=performance.now()
+ else if(voicedAt&&performance.now()-voicedAt>1200){endRec();return}
+ }
       el.innerHTML = Array.from(
         { length: 16 },
         (_, i) => '<i style="height:' + Math.min(38, 4 + Math.abs(arr[i * 8] - 128) * 2) + 'px"></i>',
@@ -2223,11 +2268,11 @@ function playMine() {
   listen(id(), true, false, finish);
 }
 function pair(cb) {
-  status('对照原音');
-  listen(id(), false, false, () => {
+  status(C.mineFirst?'我的录音':'对照原音');
+  listen(id(), !!C.mineFirst, false, () => {
     timer = setTimeout(() => {
-      status('我的录音');
-      listen(id(), true, false, cb);
+      status(C.mineFirst?'对照原音':'我的录音');
+      listen(id(), !C.mineFirst, false, cb);
     }, 500);
   });
 }
@@ -2262,7 +2307,7 @@ async function compareSheet() {
         '</h3>' +
         label(new Date(r.time).toLocaleString() + ' 录制') +
         card(wave(one, false) + wave(two, true)) +
-        label('先听原音，间隔半秒再听自己的录音') +
+        label(C.mineFirst?'先听自己的录音，再听原音':'先听原音，间隔半秒再听自己的录音') +
         row(b('连续对比', 'compareNow()', 'primary', 'play'), b('停止', 'halt()', 'soft', 'stop')) +
         card(
           switchRow('循环对比', 'loop').replace(
@@ -2281,10 +2326,10 @@ function sample(mine, offset = 0, cb = () => {}) {
   listen(id(), mine, false, cb, q('#range' + mine), offset);
 }
 function compareNow() {
-  sample(false, 0, () => {
+  sample(!!C.mineFirst, 0, () => {
     timer = setTimeout(
       () =>
-        sample(true, 0, () => {
+        sample(!C.mineFirst, 0, () => {
           if (C.loop) timer = setTimeout(compareNow, 500);
         }),
       500,
@@ -2300,7 +2345,459 @@ document.onvisibilitychange = () => {
 };
 window.onpagehide = halt;
 </script><script>
-const BUILD = '5e0a49d340ab';
+let lastPrefs='',learn={words:{},schedule:{},events:{},session:null,settingsTime:0},period=7,revealed=false,wordFilter='',lastAction=Date.now(),lastTick=Date.now(),pendingSeconds=0,timeKind='',timeKey=''
+const packPrefs=()=>({cfg:C,mode:S.mode,fav:S.fav,done:S.done,sort:S.sort,playback:S.playback})
+async function loadLearning(){
+ lastPrefs=JSON.stringify(packPrefs());const stored=await ShelfStorage.request(db.transaction('learning').objectStore('learning').get('state'))
+ if(stored){learn=stored;learn.events=Object.fromEntries((await ShelfStorage.request(db.transaction('events').objectStore('events').getAll())).map(({uuid,...v})=>[uuid,v]));S=learn.prefs;C=S.cfg;mode=S.mode;delete learn.prefs;lastPrefs=JSON.stringify(packPrefs())}
+}
+function save(){
+ if(JSON.stringify(packPrefs())!==lastPrefs){learn.settingsTime=Date.now();lastPrefs=JSON.stringify(packPrefs())}
+ const tx=db.transaction('learning','readwrite')
+ tx.objectStore('learning').put({...learn,events:undefined,prefs:packPrefs()},'state')
+ tx.onabort=()=>notify('学习数据保存失败，请检查设备空间')
+}
+function day(n=0,now=new Date()){
+ const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n)
+ return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
+}
+function eventLog(type,k,value=1){
+ const eventId=crypto.randomUUID()
+ learn.events[eventId]={date:day(),type,k,value}
+ const tx=db.transaction('events','readwrite')
+ tx.objectStore('events').put({uuid:eventId,...learn.events[eventId]})
+ tx.onabort=()=>notify('统计保存失败，请检查可用空间')
+ return eventId
+}
+function undoEvent(uuid){delete learn.events[uuid];db.transaction('events','readwrite').objectStore('events').delete(uuid)}
+function flushTime(){
+ if(pendingSeconds>=.1)eventLog(timeKind,timeKey,Math.round(pendingSeconds*10)/10)
+ pendingSeconds=0
+}
+document.addEventListener('pointerdown',()=>lastAction=Date.now(),true)
+setInterval(()=>{
+ const now=Date.now(),elapsed=Math.min(1200,now-lastTick)/1000;lastTick=now
+ const active=isStudy()&&!document.hidden&&!dlg.open
+ const kind=active?(source?(mode===4&&!reviewing()?'listen':'audio'):phase==='录音中'?'voice':view==='read'&&!phase&&mode!==4&&now-lastAction<60000?'read':''):''
+ const k=kind?id():''
+ if(kind!==timeKind||k!==timeKey||pendingSeconds>=15)flushTime()
+ timeKind=kind;timeKey=k
+ if(kind)pendingSeconds+=elapsed
+},1000)
+document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTime();else lastAction=Date.now()})
+window.addEventListener('pagehide',flushTime)
+function stats(){
+ const since=day(1-period),today=day();const entries=Object.values(learn.events).filter(e=>e.date>=since&&e.date<=today)
+ const total=(type,list=entries)=>list.reduce((a,e)=>a+(type.includes(e.type)?e.value:0),0)
+ const times=['audio','listen','voice','read']
+ const metric=(t,v)=>card('<div class="pad"><h2>'+v+'</h2>'+sub(t)+'</div>')
+ const days=Array.from({length:period},(_,i)=>{const date=day(i+1-period);return total(times,entries.filter(e=>e.date==date))})
+ const distinct=t=>new Set(entries.filter(e=>e.type==t).map(e=>e.k)).size
+ return header('我的学习')+'<div class="body narrow"><div class="seg">'+[1,7,30].map(n=>b(n===1?'今天':'近 '+n+' 天',`period=${n};paint()`,period===n?'yes':'')).join('')+'</div>'+label('学习记录 · 按本地日期')+'<div class="metrics">'+
+ metric('学习时长（含静读估算）',Math.round(total(times))+' 秒')+metric('纯听时长',Math.round(total(['listen']))+' 秒')+metric('跟读句数 / 练习轮数',distinct('round')+' / '+total(['round']))+metric('复习条目 / 次数',distinct('review')+' / '+total(['review']))+metric('新增生词 / 收藏',total(['word'])+' / '+total(['favorite']))+metric('有效录音',total(['take']))+metric('完成集数 / 次数',distinct('complete')+' / '+total(['complete']))+metric('新增掌握',total(['master']))+'</div>'+
+ label('每日学习时间 · 秒')+card('<div class="trend">'+days.map((n,i)=>`<div title="${day(i+1-period)} · ${Math.round(n)} 秒"><i style="height:${2+n/Math.max(1,...days)*90}px"></i>${day(i+1-period).slice(-2)}</div>`).join('')+'</div>')+label('教材总进度')+card(titles.map((t,a)=>bar(t,sub(eps[a].filter((_,e)=>S.progress[a]?.[e]?.end).length+' / '+eps[a].length+' 集'),'cell')).join('')||label('尚未导入教材'))+label('前台静读按最近 60 秒操作估算。跟读轮数表示练习流程完成，不代表发音正确。')+'</div>'+nav(2)
+}
+const intervals=[1,3,7,14,30]
+function gradePlan(prev={},grade,today=day()){
+ const d=new Date(today+'T12:00:00'),stage=prev.stage||0
+ if(!grade)return {stage:Math.max(0,stage-(prev.failed===today?0:1)),due:day(1,d),failed:today}
+ if(grade==1||prev.failed===today)return {...prev,due:day(1,d)}
+ if(prev.last===today)return prev
+ return {stage:Math.min(intervals.length,stage+1),due:day(intervals[stage]||30,d),last:today,mastered:stage>=intervals.length}
+}
+function examples(w){return learn.words[w].refs.filter(k=>item(k))}
+function ref(k){return k.startsWith('w:')?learn.words[k]&&examples(k)[0]:fav(k)&&item(k)&&k}
+function due(){
+ return [...S.fav,...Object.keys(learn.words)].filter(k=>ref(k)&&!done(k)&&!learn.schedule[k]?.mastered&&(learn.schedule[k]?.due||'')<=day()).sort((a,z)=>(learn.schedule[a]?.due||'9999').localeCompare(learn.schedule[z]?.due||'9999'))
+}
+function activeBatch(){return learn.session?.filter(k=>ref(k))||[]}
+function reviewBar(){
+ const n=due().length
+ return '<div class="body narrow reviewbar">'+card(bar('<div><h3>间隔复习</h3>'+sub(n+' 条可复习 · 按自己的节奏来')+'</div>',row(b('生词本','vocab()','soft','book'),b(activeBatch().length?'继续复习':'选一组','plan()','primary')),'pad'))+'</div>'
+}
+function plan(){
+ const left=activeBatch()
+ if(left.length){revealed=false;route('cards');return}
+ if(!due().length)return toast('暂无到期条目，可自由复习下方的收藏')
+ sheet('想练几条？',card([...new Set([5,10,due().length].filter(n=>n<=due().length))].map(n=>go(n==due().length?'全部 · '+n+' 条':n+' 条',`batch(due().slice(0,${n}))`)).join('')))
+}
+function batch(keys){if(!keys.length)return toast('暂无可复习条目');learn.retried=[];learn.session=keys;revealed=false;save();route('cards')}
+function cards(){
+ const [k,...rest]=activeBatch()
+ const w=learn.words[k],r=item(ref(k))
+ return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w?h(w.text):r.text)+'</h2>'+
+ (revealed?(w?'<h3>'+h(w.meaning||'未填写释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub('先想一想，再听原音')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
+}
+function rateCard(g){
+ halt()
+ const prev=activeBatch(),[k,...rest]=prev,old=learn.schedule[k],retried=learn.retried||[],events=[]
+ if(g>=0){
+ const schedule=learn.schedule[k]={...gradePlan(old,g),time:Date.now()}
+ if(schedule.mastered){if(fav(k)&&!done(k))S.done.push(k);events.push(eventLog('master',k))}
+ if(!g&&rest.length&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
+ events.push(eventLog('review',k))
+ }
+ learn.session=rest;revealed=false;save()
+ if(rest.length)paint();else route('list')
+ toast((rest.length?'已记录':'本轮结束')+'　撤销')
+ const t=q('#toast');t.style.pointerEvents='auto';t.onclick=()=>{
+ halt();if(old)learn.schedule[k]=old;else delete learn.schedule[k]
+ S.done=S.done.filter(x=>x!==k);learn.session=prev;learn.retried=retried;for(const e of events)undoEvent(e);save();revealed=false;route('cards');toast('已撤销')}
+}
+function tokens(k){
+ const r=item(k)
+ return r.words?.length?r.words.map(w=>w.text):JSON.parse(decodeURIComponent(k))[4].match(/[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*/g)||[]
+}
+function wordKey(k,index){
+ const text=tokens(k)[index],entry=books[item(k).a].dictionary?.[text.toLowerCase()]||{}
+ return ['w:'+encodeURIComponent(JSON.stringify([entry.lemma||text.toLowerCase(),entry.sense||''])).replaceAll("'","%27"),{text,meaning:entry.meaning||'',ipa:entry.ipa||''}]
+}
+function pronounce(k,index){
+ halt()
+ const r=item(k),word=r.words?.[index]
+ if(word?.end>word.start){
+ const t=serial
+ buffer(k,false).then(buf=>{if(t==serial)sound(buf,word.start,word.end,1,()=>{},t,null,false,word.start)}).catch(()=>toast('暂时无法播放单词'))
+ return
+ }
+ const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.startsWith('en'))
+ if(!voice)return toast('没有本机英文语音，请听例句')
+ const message=new SpeechSynthesisUtterance(tokens(k)[index])
+ message.voice=voice;message.lang=voice.lang;window.speechSynthesis.speak(message)
+}
+function wordPanel(k,index){
+ const [w,info]=wordKey(k,index),data=learn.words[w]||info
+ sheet(h(info.text),card('<div class="pad"><h3>'+h(data.ipa||'')+'</h3><input class="search" id="meaning" maxlength="200" placeholder="添加中文释义" value="'+h(data.meaning)+'">'+row(b('读单词',`pronounce('${k}',${index})`,'soft','sound'),b('听例句',`preview('${k}')`,'soft','sound'),b(learn.words[w]?'保存修改':'收藏生词',`saveWord('${k}',${index})`,'primary','star'))+'</div>')+label('原文例句')+card([...new Set([k,...(data.refs||[])])].filter(x=>item(x)).map(x=>go(item(x).text,`jumpExample('${x}')`,titles[item(x).a])).join(''))+(learn.words[w]?row(b('移出生词本',`dropWord('${w}')`,'red'),b('单独复习',`batch(['${w}'])`,'soft')):''))
+}
+function saveWord(k,i){
+ const [w,info]=wordKey(k,i)
+ if(!learn.words[w])eventLog('word',w)
+ learn.words[w]={...info,meaning:q('#meaning').value,refs:[...new Set([k,...(learn.words[w]?.refs||[])])],time:Date.now()}
+ save();closeSheet();paint();toast('已保存生词')
+}
+function dropWord(w){
+ const old=learn.words[w],plan=learn.schedule[w]
+ delete learn.words[w];delete learn.schedule[w];save();closeSheet();paint()
+ undoMessage('已移出生词本',()=>{learn.words[w]=old;if(plan)learn.schedule[w]=plan;save();paint()})
+}
+function undoMessage(message,fn){
+ toast(message+'　撤销')
+ const t=q('#toast');t.style.pointerEvents='auto';t.onclick=()=>{fn();toast('已撤销')}
+}
+function jumpExample(k){const r=item(k);B=r.a;enter(r.e,r.p,r.i)}
+function vocab(){
+ sheet('我的生词',row(b('复习生词',"batch(Object.keys(learn.words).filter(w=>ref(w)))",'primary'))+'<input class="search" placeholder="搜索单词、释义或教材" oninput="wordFilter=this.value.toLowerCase();wordRows()"><div id="wordRows"></div>')
+ wordFilter='';wordRows()
+}
+function wordRows(){
+ q('#wordRows').innerHTML=card(Object.entries(learn.words).map(([w,v])=>{
+ const k=ref(w);if(!k)return ''
+ const r=item(k),idx=tokens(k).findIndex((_,i)=>wordKey(k,i)[0]===w)
+ if(idx<0||!(v.text+v.meaning+titles[r.a]).toLowerCase().includes(wordFilter))return ''
+ return go(h(v.text)+' · '+h(v.meaning),`wordPanel('${k}',${idx})`,learn.schedule[w]?.mastered?'已掌握':titles[r.a])
+ }).join('')||label('长按教材中的词，或在句子目录中选词收藏'))
+}
+function resetEpisode(a){sheet('重置阅读位置',card(names[a].map((n,e)=>go(n,`clearProgress(${a},${e})`)).join('')))}
+async function clearProgress(a,e){
+ if(!confirm('重置本集阅读位置和完成状态？保留学习记录。'))return
+ const tx=db.transaction('progress','readwrite')
+ tx.objectStore('progress').delete([books[a].seriesId,books[a].episodes[e].id])
+ await ShelfStorage.txDone(tx);if(learn.pages)delete learn.pages[JSON.stringify([books[a].seriesId,books[a].episodes[e].id])];await refresh();closeSheet();paint()
+}
+
+function completePage(){
+ if(reviewing()||origin)return
+ const book=books[B],ep=book.episodes[E],k=JSON.stringify([book.seriesId,ep.id])
+ const seen=(learn.pages||={})[k]||=[]
+ if(!seen.includes(P))seen.push(P)
+ if(Object.keys(ep.pageAudio).every(n=>seen.includes(+n-1))){
+ learn.pages[k]=[];remember(true);eventLog('complete',k)
+ }else save()
+}
+</script><script>
+let zoom=1,panX=0,panY=0,lastPaper,locked=false,tapDelay,wake,lastBreak=Date.now(),highlightIndex=-1
+function positionPaper(box){
+ const frame=box.parentElement
+ const x=Math.max(0,(box.offsetWidth*zoom-frame.clientWidth)/2),y=Math.max(0,(box.offsetHeight*zoom-frame.clientHeight)/2)
+ panX=Math.max(-x,Math.min(x,panX));panY=Math.max(-y,Math.min(y,panY))
+ box.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`
+}
+function attachPage(box){
+ if(lastPaper!==canvas){lastPaper=canvas;zoom=1;panX=panY=0}
+ clearTimeout(tapDelay);tapDelay=null
+ const rows=lines[page()]
+ function region(r,i,w){
+ const el=document.createElement('span')
+ el.className=w==null?'region':'word-hit'
+ el.dataset.line=i
+ if(w!=null)el.dataset.word=w
+ const [x,y,a,z]=r
+ el.style.cssText=`left:${x*100}%;top:${y*100}%;width:${a*100}%;height:${z*100}%`
+ box.append(el)
+ }
+ rows.forEach((r,i)=>{r.regions?.forEach(rect=>region(rect,i));r.words?.forEach((w,j)=>region(w.rect,i,j))})
+ positionPaper(box);highlightIndex=-1;syncHighlight()
+ const points=new Map()
+ let first,hold,moved=false,distance=0,scale,ignore=false
+ box.oncontextmenu=e=>e.preventDefault()
+ box.onpointerdown=e=>{
+ e.preventDefault()
+ box.setPointerCapture(e.pointerId)
+ points.set(e.pointerId,e)
+ clearTimeout(hold)
+ if(points.size==2){
+ moved=true;ignore=true;clearTimeout(tapDelay);tapDelay=null
+ const [a,z]=points.values();distance=Math.hypot(a.clientX-z.clientX,a.clientY-z.clientY)||1;scale=zoom;return
+ }
+ first=e;moved=false;ignore=false
+ if(e.target.dataset.line!=null)hold=setTimeout(()=>{
+ if(!box.isConnected)return
+ ignore=true;const {line,word}=e.target.dataset
+ if(word!=null)wordPanel(sentenceKey(B,E,P,+line),+word)
+ else sentenceMenu(+line)
+ },480)
+ }
+ box.onpointermove=e=>{
+ if(!points.has(e.pointerId))return
+ const prior=points.get(e.pointerId);points.set(e.pointerId,e)
+ if(points.size==2){const [a,z]=points.values();zoom=Math.min(4,Math.max(1,scale*Math.hypot(a.clientX-z.clientX,a.clientY-z.clientY)/distance));positionPaper(box);return}
+ if(Math.hypot(first.clientX-e.clientX,first.clientY-e.clientY)>8){clearTimeout(hold);moved=true}
+ if(moved&&zoom>1&&!ignore){panX+=e.clientX-prior.clientX;panY+=e.clientY-prior.clientY;positionPaper(box)}
+ }
+ box.onpointercancel=()=>{clearTimeout(hold);points.clear();ignore=true}
+ box.onpointerup=e=>{
+ clearTimeout(hold);points.delete(e.pointerId)
+ if(ignore)return
+ if(moved){
+ const dx=e.clientX-first.clientX
+ if(zoom===1&&Math.abs(dx)>60&&Math.abs(dx)>Math.abs(e.clientY-first.clientY))move(dx<0?1:-1)
+ return
+ }
+ if(tapDelay){
+ clearTimeout(tapDelay);tapDelay=null;tapDelay=null
+ const rect=box.getBoundingClientRect()
+ zoom=zoom>1?1:2;panX=rect.left+rect.width/2-e.clientX;panY=rect.top+rect.height/2-e.clientY
+ positionPaper(box);return
+ }
+ const line=first.target.dataset.line
+ tapDelay=setTimeout(()=>{tapDelay=null;if(!box.isConnected)return;if(line==null)toggle();else point(+line)},250)
+ }
+}
+function point(i){halt();I=i;remember();if(seg())start();else demo()}
+function syncHighlight(){
+ if(view!='read'||mode==4)return
+ let n=I
+ if(source?.whole)n=lines[page()].findIndex(r=>r.start<=source.position()&&source.position()<r.end)
+ else if(!seg()&&!phase)n=-1
+ if(n===highlightIndex)return
+ highlightIndex=n
+ document.querySelectorAll('.region').forEach(el=>el.classList.toggle('lit',+el.dataset.line===n))
+ const target=q('.region.lit')
+ if(zoom>1&&target){
+ const frame=q('.paperbox').getBoundingClientRect(),r=target.getBoundingClientRect()
+ if(r.top<frame.top||r.bottom>frame.bottom||r.left<frame.left||r.right>frame.right){
+ panY+=frame.top+frame.height/2-r.top-r.height/2;panX+=frame.left+frame.width/2-r.left-r.width/2;positionPaper(q('.paper'))
+ }
+ }
+}
+setInterval(syncHighlight,75)
+window.addEventListener('resize',()=>{if(q('.paper'))positionPaper(q('.paper'))})
+function sentenceMenu(i){
+ const k=sentenceKey(B,E,P,i)
+ sheet('第 '+(i+1)+' 句',card('<div class="pad">'+row(...tokens(k).map((text,j)=>b(h(text),`wordPanel('${k}',${j})`,'soft')))+label('轻点单词查看释义或加入生词本')+row(star(k),b('听这句',`closeSheet();step(${i}-I);demo()`,'primary','play'),b('跟读',`closeSheet();mode=2;C.unit=0;step(${i}-I,true)`,'soft'))+'</div>'))
+}
+function directory(){
+ const rows=lines[page()]
+ sheet('页面与句子',row(b('上一页',P?'closeSheet();move(-1,false)':''),`<input type="number" min="1" max="${eps[B][E].length}" id="jump" inputmode="numeric" value="${P+1}">`,b('跳转',"jumpPage()",'primary'),b('下一页',P+1<eps[B][E].length?'closeSheet();move(1,false)':''))+
+ label('点文字听原音，点「选词」收藏生词')+card(rows.map((r,i)=>`<div class="cell ${i===I?'selected':''}">${b(h(r.text),`closeSheet();point(${i})`,'fill')}${b('选词',`sentenceMenu(${i})`,'teal')}</div>`).join('')||label('本页没有对应音频')))
+}
+function jumpPage(){const n=+q('#jump').value;if(!Number.isInteger(n)||n<1||n>eps[B][E].length)return toast('请填写有效页码');closeSheet();move(n-1-P,false)}
+function readerTools(){
+ const sentence=q('.coach .sentence')
+ if(sentence){sentence.onclick=()=>sentenceMenu(I);sentence.setAttribute('role','button');sentence.tabIndex=0}
+ const count=q('.coach .row span.teal')
+ if(count){count.onclick=directory;count.setAttribute('role','button')}
+
+ const title=q('#study header>div:nth-child(2)')
+ title.onclick=directory;title.setAttribute('role','button');title.tabIndex=0
+ const coach=q('.coach')
+ if(coach){
+ const splitter=document.createElement('button');splitter.className='splitter';splitter.ariaLabel='调整练习区宽度'
+ splitter.onpointerdown=e=>{splitter.setPointerCapture(e.pointerId)}
+ splitter.onpointermove=e=>{if(splitter.hasPointerCapture(e.pointerId)){C.panel=Math.round(Math.min(52,Math.max(31,100-e.clientX/innerWidth*100)));document.body.style.setProperty('--panel',C.panel+'%')}}
+ splitter.onpointerup=save;splitter.ondblclick=()=>{C.panel=38;save();applyDisplay()}
+ coach.before(splitter)
+ }
+ if(mode==4){
+ const deck=q('.deck'),btn=document.createElement('button')
+ btn.textContent=locked?'长按解锁':'锁定控制'
+ q('#study').classList.toggle('locked',locked)
+ btn.className='unlocked soft'
+ let handle
+ btn.onpointerdown=()=>{if(locked)handle=setTimeout(()=>{locked=false;paint()},800)}
+ btn.onpointerup=btn.onpointercancel=()=>clearTimeout(handle)
+ btn.onclick=()=>{if(!locked&&btn.isConnected){locked=true;paint()}}
+ deck.append(btn)
+ }
+ for(const [index,delta] of [[0,-5],[3,5]]){
+ const el=q('footer .row')?.children[index];if(!el)continue
+ let timer,held=false
+ const action=el.onclick
+ el.onpointerdown=()=>{held=false;timer=setTimeout(()=>{if(!source)return;held=true;const old=source;old.onended=null;old.stop();old.resumeAt(Math.min(old.limit-.01,Math.max(old.begin,old.position()+delta)))},500)}
+ el.onpointerup=el.onpointercancel=el.onpointerleave=()=>clearTimeout(timer)
+ el.onclick=e=>{if(!held)action.call(el,e)}
+ }
+}
+function extras(){
+ sheet('显示与播放辅助',card([
+ ['深色外观','dark'],['跟随系统外观','system'],['学习时保持常亮','awake'],['每 20 分钟提醒休息','breaks'],['录音结束自动裁剪静音','trim'],['读完自动停止录音','silence'],['回听录音音量均衡','gain'],['对比时先听录音','mineFirst']
+ ].map(([name,k])=>b(name+'<i class="switch"></i>',`C.${k}=!C.${k};save();extras();applyDisplay()`,'cell '+(C[k]?'yes':''),'',name)).join(''))+label('我的录音回听速度')+row(...[.75,1,1.2].map(v=>b(v+'×',`C.voiceRate=${v};save();extras()`,(C.voiceRate||1)==v?'primary':'soft'))))
+}
+function applyDisplay(){
+ document.body.classList.toggle('night',C.system?matchMedia('(prefers-color-scheme: dark)').matches:!!C.dark)
+ document.body.style.setProperty('--panel',(C.panel||38)+'%')
+}
+setInterval(async()=>{
+ if(isStudy()&&!document.hidden){
+ if(C.breaks&&Date.now()-lastBreak>1200000){toast('休息一下，看看远处吧');lastBreak=Date.now()}
+ if(C.awake&&navigator.wakeLock&&!wake){
+ try{wake=await navigator.wakeLock.request('screen');wake.onrelease=()=>wake=null}
+ catch{C.awake=false;save();toast('设备未允许常亮')}
+ }
+ }else lastBreak=Date.now()
+ if(wake&&(!isStudy()||!C.awake))await wake.release()
+},5000)
+navigator.mediaDevices?.addEventListener('devicechange',()=>{if(isStudy()&&(source||stream))fail('音频设备已变化，请点击继续')})
+
+</script><script>
+// ZIP STORE keeps recordings as Blob slices. Only one audio entry is read at a time.
+async function zipFiles(files){
+ const pieces=[],central=[]
+ let offset=0
+ function header(size,fields){
+ const dv=new DataView(new ArrayBuffer(size))
+ for(const [at,n,wide] of fields)if(wide)dv.setUint32(at,n,true);else dv.setUint16(at,n,true)
+ return dv.buffer
+ }
+ if(files.length>=65535)throw Error('文件数超过 ZIP 上限')
+ for(const [path,blob] of files){
+ const name=new TextEncoder().encode(path),checksum=await ShelfCore.crc(blob),size=blob.size
+ const local=header(30,[[0,0x04034b50,1],[4,20],[14,checksum,1],[18,size,1],[22,size,1],[26,name.length]])
+ pieces.push(local,name,blob)
+ central.push(header(46,[[0,0x02014b50,1],[4,20],[6,20],[16,checksum,1],[20,size,1],[24,size,1],[28,name.length],[42,offset,1]]),name)
+ offset+=30+name.length+size
+ }
+ const directory=new Blob(central)
+ if(offset+directory.size>=0xffffffff)throw Error('备份超过标准 ZIP 容量，未生成文件')
+ return new Blob([...pieces,directory,header(22,[[0,0x06054b50,1],[8,files.length],[10,files.length],[12,directory.size,1],[16,offset,1]])],{type:'application/zip'})
+}
+let backupURL
+function backupPanel(){
+ if(backupURL)URL.revokeObjectURL(backupURL)
+ if(navigator.storage?.persist)navigator.storage.persist().catch(()=>toast('当前设备未允许持久存储，请保留备份'))
+ sheet('备份与恢复',label('一个 ZIP 包含进度、收藏、生词、复习、统计、偏好和全部最新录音。原教材需另行导入。')+
+ card(go('导出学习数据','exportAll()')+go('导入学习数据',"q('#restoreFile').click()"))+
+ '<input id="restoreFile" type="file" accept=".zip,application/zip" hidden onchange="restoreAll(this.files[0]);this.value=\'\'">'+
+ label('教材约 '+(books.reduce((sum,x)=>sum+(x.bytes||0),0)/1048576).toFixed(1)+' MB（仅新导入） · 录音 '+space())+label('上次生成备份 · '+(learn.lastExport?new Date(learn.lastExport).toLocaleString():'暂无'))+
+ '<div id="backupResult"></div>')
+}
+async function exportAll(){
+ const panel=q('#backupResult')
+ panel.textContent='正在整理本机数据…'
+ try{
+ flushTime()
+ const progress=await ShelfStorage.request(db.transaction('progress').objectStore('progress').getAll())
+ const files=[],takes=[]
+ for(const [k,{blob,time,duration}] of Object.entries(clips)){
+ const file='audio/'+takes.length+'.bin'
+ takes.push({k,time,duration,type:blob.type,file});files.push([file,blob])
+ }
+ const data={version:1,app:'EnglishShelf',created:Date.now(),progress,takes,state:{...learn,prefs:packPrefs()}}
+ files.unshift(['learning.json',new Blob([JSON.stringify(data)])])
+ const zip=await zipFiles(files)
+ if(!panel.isConnected)return
+ if(backupURL)URL.revokeObjectURL(backupURL)
+ backupURL=URL.createObjectURL(zip)
+ learn.lastExport=Date.now();save()
+ const name='EnglishShelf-'+day()+'.zip'
+ panel.innerHTML=label('备份已生成，请保存到「文件」并核对文件大小。')+`<a class="primary download" download="${name}" href="${backupURL}">保存一个 ZIP · ${(zip.size/1024).toFixed()} KB</a>`
+ const file=new File([zip],name,{type:zip.type})
+ if(navigator.canShare?.({files:[file]})){
+ const share=document.createElement('button');share.textContent='分享或存储到文件';share.onclick=()=>navigator.share({files:[file]}).catch(e=>{if(e.name!='AbortError')toast('请使用上方保存链接')});panel.append(share)
+ }
+ }catch(e){panel.textContent='导出失败 · '+e.message}
+}
+function checkBackup(data){
+ const check=x=>{if(!x)throw Error('备份数据格式无效')}
+ const num=n=>Number.isFinite(n)&&n>=0
+ const record=v=>v&&typeof v==='object'&&!Array.isArray(v)
+ function sentence(k){
+ const t=JSON.parse(decodeURIComponent(k))
+ return Array.isArray(t)&&t.length===5&&typeof t[0]==='string'&&typeof t[1]==='string'&&Number.isInteger(t[2])&&t[2]>0&&Number.isInteger(t[3])&&t[3]>=0&&typeof t[4]==='string'&&encodeURIComponent(JSON.stringify(t)).replaceAll("'","%27")===k
+ }
+ const safe=k=>typeof k==='string'&&(k.startsWith('w:')?/^w:%5B[A-Za-z0-9%_.!()*~-]+%5D$/.test(k):sentence(k))
+ check(data.app==='EnglishShelf'&&data.version===1&&Array.isArray(data.takes)&&Array.isArray(data.progress))
+ const st=data.state,p=st.prefs
+ if(st.pages!=null){
+ check(record(st.pages))
+ for(const [k,pages] of Object.entries(st.pages))check(Array.isArray(JSON.parse(k))&&Array.isArray(pages)&&pages.every(Number.isInteger))
+ }
+ check(record(st.events)&&record(st.words)&&record(st.schedule)&&num(st.settingsTime)&&[0,1,2,3,4].includes(p.mode)&&[0,1,2].includes(p.sort))
+ check(Array.isArray(p.fav)&&Array.isArray(p.done)&&[...p.fav,...p.done].every(sentence))
+ check(Array.isArray(p.playback)&&p.playback.length===5&&p.playback.every(x=>num(x.speed)&&x.speed>=.5&&x.speed<=1.5&&num(x.gap)&&x.gap<=5&&typeof x.chain==='boolean'))
+ check(record(p.cfg)&&Object.values(p.cfg).every(v=>num(v)||typeof v==='boolean')&&Object.keys(defaults).every(k=>typeof p.cfg[k]===typeof defaults[k]))
+ for(const [w,v] of Object.entries(st.words))check(w.startsWith('w:')&&safe(w)&&typeof v.text==='string'&&typeof v.meaning==='string'&&v.refs.every(sentence)&&num(v.time))
+ for(const [k,v] of Object.entries(st.schedule))check(safe(k)&&num(v.stage)&&typeof v.due==='string'&&num(v.time))
+ for(const [k,v] of Object.entries(st.events))check(/^[0-9a-f-]{36}$/.test(k)&&typeof v.date==='string'&&num(v.value)&&typeof v.type==='string')
+ for(const list of [st.session,st.retried])check(list==null||Array.isArray(list)&&list.every(safe))
+ for(const x of data.progress)check(typeof x.seriesId==='string'&&typeof x.episodeId==='string'&&Number.isInteger(x.page)&&x.page>0&&num(x.time??0)&&num(x.sentence??0)&&num(x.pageCount??0)&&(x.pageCount??0)<=100000&&Number.isInteger(x.pageCount??0)&&Number.isInteger(x.sentence??0))
+ data.takes.forEach((r,i)=>check(sentence(r.k)&&r.file==='audio/'+i+'.bin'&&num(r.time)&&num(r.duration)&&typeof r.type==='string'))
+}
+async function restoreAll(file){
+ if(!file)return
+ const panel=q('#backupResult')
+ panel.textContent='正在校验备份…'
+ try{
+ const entries=await ShelfCore.readZip(file)
+ async function entry(name){
+ const e=entries.get(name)
+ if(!e||e.method!==0)throw Error('请使用应用导出的完整学习数据 ZIP')
+ return ShelfCore.readEntry(file,e)
+ }
+ const data=JSON.parse(await (await entry('learning.json')).text())
+ checkBackup(data)
+ const free=await navigator.storage?.estimate?.()
+ const required=data.takes.reduce((sum,r)=>sum+(entries.get(r.file)?.size||0),0)
+ if(free?.quota&&free.quota-free.usage<required)throw Error('空间不足，请清理后重试')
+ const takes=[]
+ for(const r of data.takes){
+ const blob=await entry(r.file)
+ if(!clips[r.k]||clips[r.k].time<r.time)takes.push([r.k,{time:r.time,duration:r.duration,blob:new Blob([await blob.arrayBuffer()],{type:r.type})}])
+ }
+ const old=await ShelfStorage.request(db.transaction('progress').objectStore('progress').getAll())
+ const progress=data.progress.filter(x=>!old.some(o=>o.seriesId===x.seriesId&&o.episodeId===x.episodeId&&(o.time||0)>=(x.time||0)))
+ const st=data.state,p=st.prefs
+ const chosen=st.settingsTime>=learn.settingsTime?p:packPrefs()
+ const loaded={...learn,pages:{...st.pages,...learn.pages},prefs:{...chosen,fav:[...new Set([...S.fav,...p.fav])],done:[...new Set([...S.done,...p.done])]},events:{...st.events,...learn.events},words:{...learn.words},schedule:{...learn.schedule},session:learn.session?.length?learn.session:st.session,retried:learn.session?.length?learn.retried:st.retried,settingsTime:Math.max(st.settingsTime,learn.settingsTime)}
+ for(const field of ['words','schedule'])for(const [k,v] of Object.entries(st[field])){
+ const local=learn[field][k]
+ if(!local||local.time<v.time)loaded[field][k]=v
+ if(local&&field==='words')loaded.words[k]={...loaded.words[k],refs:[...new Set([...v.refs,...local.refs])]}
+ }
+ const unmatched=new Set([...p.fav,...data.takes.map(r=>r.k),...Object.values(st.words).flatMap(v=>v.refs)].filter(k=>!item(k)))
+ if(!panel.isConnected)return; if(!confirm(`合并备份？更新 ${progress.length} 条进度、${takes.length} 条录音。包内有 ${p.fav.length} 条收藏、${Object.keys(st.words).length} 个生词，${unmatched.size} 句待关联。统计去重，设置和录音采用较新记录。`)){panel.textContent='已取消';return}
+ const tx=db.transaction(['learning','takes','progress','events'],'readwrite')
+ const complete=ShelfStorage.txDone(tx)
+ tx.objectStore('learning').put({...loaded,events:undefined},'state')
+ for(const [uuid,event] of Object.entries(st.events))if(!learn.events[uuid])tx.objectStore('events').put({...event,uuid})
+ for(const [k,v] of takes)tx.objectStore('takes').put(v,k)
+ for(const x of progress)tx.objectStore('progress').put(x)
+ await complete
+ await loadLearning();await refresh();closeSheet();route('prefs');toast('恢复完成')
+ }catch(e){panel.textContent='恢复失败 · '+e.message}
+}
+</script><script>
+const BUILD = '0c1d92b4927f';
 const sw = location.protocol !== 'file:' && window.isSecureContext && navigator.serviceWorker;
 let pendingBuild, registration, checking = false;
 
@@ -2314,8 +2811,8 @@ function showAbout() {
   const dialog = document.createElement('dialog');
   dialog.className = 'practice';
   dialog.innerHTML = `<header><strong>关于英语书架</strong><button>关闭</button></header>
-    <h2>英语书架 · v0.4</h2><p>构建版本 ${BUILD}</p>
-    <p>自动跟读录音 · 难句复习 · 声音对比</p>
+    <h2>英语书架 · v0.5</h2><p>构建版本 ${BUILD}</p>
+    <p>原文点读 · 生词与间隔复习 · 学习备份</p>
     <output aria-live="polite"></output>
     <div><button class="accent" data-check>检查更新</button><button data-force>强制更新</button></div>
     <p>强制更新会重新下载并打开应用，保留本机教材、进度、收藏和录音。</p>`;
@@ -2425,7 +2922,19 @@ async function importBook(file, expectedSeriesId = null) {
   const manifest = ShelfCore.validateManifest(JSON.parse(await (await ShelfCore.readEntry(file,entries.get('manifest.json'))).text()),entries);
   if (expectedSeriesId && manifest.seriesId !== expectedSeriesId) throw Error('所选教材包不属于当前剧集，请选择对应的更新包');
   const existing = books.find(book => book.seriesId === manifest.seriesId);
-  if (existing && !confirm(`《${manifest.title}》已存在，替换教材并保留对应分集的阅读进度？`)) return;
+  manifest.bytes=file.size;
+  const estimate=await globalThis.navigator?.storage?.estimate?.();
+  if(estimate?.quota && [...entries.values()].reduce((n,e)=>n+e.unpacked,0)>estimate.quota-estimate.usage)throw Error('剩余空间不足，请清理后重试');
+  if(existing){
+    const old=new Map(existing.episodes.map(e=>[e.id,e]))
+    let added=0,changed=0
+    for(const ep of manifest.episodes){
+      if(!old.has(ep.id))added++
+      else if(JSON.stringify(old.get(ep.id).pageSentences)!==JSON.stringify(ep.pageSentences)||old.get(ep.id).title!==ep.title)changed++
+      old.delete(ep.id)
+    }
+    if(!confirm(`更新《${manifest.title}》？新增 ${added} 集，标题或句子变化 ${changed} 集，移除 ${old.size} 集。无法匹配的收藏和录音保留待关联。`))return
+  }
   const groups = manifest.episodes.map(ep => ({episode:ep, paths:[...new Set([ep.pdf,...Object.values(ep.pageAudio)])]}));
   total = groups.reduce((sum,group) => sum + group.paths.length + (group.episode.cover ? 1 : 0), manifest.cover ? 1 : 0);
   manifest.importedAt = Date.now();
@@ -2487,5 +2996,5 @@ async function importBook(file, expectedSeriesId = null) {
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-import]') && !importing) { updateSeriesId = null; fileInput.click(); } });
 fileInput.onchange = async () => { const file = fileInput.files[0], expectedSeriesId = updateSeriesId; fileInput.value = ''; updateSeriesId = null; if (!file || importing) return; importing = true; let finished = false, failed = false; try { finished = await importBook(file, expectedSeriesId); } catch(e) { failed = true; setImportStatus('导入失败：' + (e.message || e.name), 0, 0, true, lastImportDetail); } finally { importing = false; if (!failed && !finished) hideImportStatus(); } };
-(async () => { try { db = await ShelfStorage.open(); await ShelfStorage.migrate(db,title => notify('正在转换已有教材：' + title)); await refresh(); renderShelf(); } catch(e) { content.textContent = '无法打开或转换本地书架，原有教材未被删除：' + e.message; } })();
+(async () => { try { db = await ShelfStorage.open(); await ShelfStorage.migrate(db,title => notify('正在转换已有教材：' + title)); await loadLearning(); await refresh(); renderShelf(); } catch(e) { content.textContent = '无法打开或转换本地书架，原有教材未被删除：' + e.message; } })();
 </script></body></html>

@@ -50,8 +50,7 @@ async function refresh() {
     book.episodes.map((ep, e) => {
       locations.set(JSON.stringify([book.seriesId, ep.id]), [a, e]);
       const count =
-        book.pageCounts?.[ep.id] ||
-        Object.keys(ep.pageOrientation || {}).length ||
+        Object.keys(ep.pageOrientation || {}).length || book.pageCounts?.[ep.id] ||
         Math.max(1, ...Object.keys(ep.pageAudio));
       const pages = Array.from({ length: count }, (_, p) => lines.push(ep.pageSentences?.[p + 1] || []) - 1);
       if (book.progress[ep.id]) {
@@ -73,9 +72,9 @@ async function refresh() {
       return pages;
     }),
   );
-  S.fav = S.fav.filter((k) => item(k));
+
   S.done = S.done.filter((k) => fav(k));
-  clips = await ShelfStorage.loadTakes(db, (k) => !!item(k));
+  clips = await ShelfStorage.loadTakes(db, () => true);
   save();
 }
 function renderSeries(book) {
@@ -128,7 +127,7 @@ async function displayPDF() {
     q('#study').classList.toggle('portrait', canvas.height > canvas.width);
     box.style.aspectRatio = canvas.width + '/' + canvas.height;
     box.style.width = 'min(100cqw,' + (100 * canvas.width) / canvas.height + 'cqh)';
-    box.replaceChildren(canvas);
+    box.replaceChildren(canvas);attachPage(box);
   }
   if (canvas?.pageNumber === p) {
     show();

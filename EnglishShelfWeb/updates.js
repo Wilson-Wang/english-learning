@@ -12,8 +12,8 @@ function showAbout() {
   const dialog = document.createElement('dialog');
   dialog.className = 'practice';
   dialog.innerHTML = `<header><strong>关于英语书架</strong><button>关闭</button></header>
-    <h2>英语书架 · v0.4</h2><p>构建版本 ${BUILD}</p>
-    <p>自动跟读录音 · 难句复习 · 声音对比</p>
+    <h2>英语书架 · v0.5</h2><p>构建版本 ${BUILD}</p>
+    <p>原文点读 · 生词与间隔复习 · 学习备份</p>
     <output aria-live="polite"></output>
     <div><button class="accent" data-check>检查更新</button><button data-force>强制更新</button></div>
     <p>强制更新会重新下载并打开应用，保留本机教材、进度、收藏和录音。</p>`;

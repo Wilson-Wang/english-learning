@@ -1,4 +1,4 @@
-const BUILD = '5e0a49d340ab';
+const BUILD = '0c1d92b4927f';
 const CACHE_NAME = 'english-shelf-app-' + BUILD;
 const APP_FILES = ['./英语书架.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', event => {

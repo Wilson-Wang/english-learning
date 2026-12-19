@@ -1,4 +1,10 @@
 (function (root) {
+const tableCRC=Array.from({length:256},(_,v)=>{for(let i=0;i<8;i++)v=v&1?0xedb88320^(v>>>1):v>>>1;return v})
+async function crc(blob){
+ let value=-1
+ for(const byte of new Uint8Array(await blob.arrayBuffer()))value=tableCRC[(value^byte)&255]^(value>>>8)
+ return (value^-1)>>>0
+}
   async function readZip(file) {
     const tailStart = Math.max(0, file.size - 65557);
     const tail = new DataView(await file.slice(tailStart, file.size).arrayBuffer());
@@ -18,7 +24,7 @@
       const name = new TextDecoder().decode(new Uint8Array(data.buffer, data.byteOffset + p + 46, nameLength));
       if (flags & 1) throw Error('不支持加密的 ZIP');
       if (entries.has(name)) throw Error('ZIP 中存在重复文件：' + name);
-      if (!name.endsWith('/')) entries.set(name, {method, size, unpacked, offset:localOffset});
+      if (!name.endsWith('/')) entries.set(name, {name, method, size, unpacked, checksum:data.getUint32(p+16,true), offset:localOffset});
       p += 46 + nameLength + extra + comment;
     }
     return entries;
@@ -34,6 +40,7 @@
     else if (entry.method === 8) result = await new Response(source.stream().pipeThrough(new DecompressionStream('deflate-raw'))).blob();
     else throw Error('不支持的 ZIP 压缩方式');
     if (result.size !== entry.unpacked) throw Error('ZIP 文件解压长度不正确');
+    if (await crc(result) !== entry.checksum) throw Error('文件校验失败 · ' + entry.name);
     return result;
   }
   function validateManifest(m, files) {
@@ -41,13 +48,17 @@
     const resource = path => {
       if (!valid(path) || path.startsWith('/') || path.includes('\\') || path.split('/').some(x => !x || x === '.' || x === '..') || !files.has(path)) throw Error('教材包缺少文件或路径无效：' + path);
     };
-    if (m.formatVersion !== 2) throw Error('请导入带逐句时间轴的新版教材（formatVersion: 2）');
+    if (![2,3].includes(m.formatVersion)) throw Error('请导入带逐句时间轴的新版完整教材（formatVersion 2 或 3）');
     if (!valid(m.seriesId) || !valid(m.title) || !Array.isArray(m.episodes) || !m.episodes.length) throw Error('manifest.json 的剧集信息无效');
     function cover(path) {
       resource(path);
       if (!/\.(png|jpe?g)$/i.test(path)) throw Error('封面请使用 PNG 或 JPEG：' + path);
     }
     if (m.cover) cover(m.cover);
+    function rect(r){return Array.isArray(r)&&r.length===4&&r.every(Number.isFinite)&&r[0]>=0&&r[1]>=0&&r[2]>0&&r[3]>0&&r[0]+r[2]<=1.00001&&r[1]+r[3]<=1.00001}
+    if(m.dictionary)for(const v of Object.values(m.dictionary)){
+      if(!v||['meaning','ipa','lemma','sense'].some(k=>v[k]!=null&&typeof v[k]!=='string'))throw Error('词典字段错误')
+    }
     const ids = new Set();
     for (const e of m.episodes) {
       if (!valid(e.id) || !valid(e.title) || ids.has(e.id) || !e.pageAudio || typeof e.pageAudio !== 'object' || Array.isArray(e.pageAudio)) throw Error('分集信息无效或 ID 重复');
@@ -73,6 +84,8 @@
         for (const [i, row] of rows.entries()) {
           if (!valid(row?.text) || !Number.isFinite(row.start) || !Number.isFinite(row.end) ||
               row.start < end || row.end <= row.start) throw Error(label + '第 ' + (i+1) + ' 句文字或时间范围无效');
+          if(row.regions&&(!Array.isArray(row.regions)||!row.regions.every(rect)))throw Error(label+'句子坐标无效')
+          if(row.words&&(!Array.isArray(row.words)||!row.words.every(w=>valid(w.text)&&rect(w.rect)&&((w.start==null&&w.end==null)||(Number.isFinite(w.start)&&Number.isFinite(w.end)&&w.start>=row.start&&w.end>w.start&&w.end<=row.end)))))throw Error(label+'单词坐标无效')
           end = row.end;
         }
       }
@@ -90,6 +103,6 @@ function clipBounds(rows,idx){
   end:Math.min(next?(s.end+next.start)/2:Infinity,s.end+.22)
  }
 }
-  const api = {clipBounds, readZip, readEntry, validateManifest, swipeDirection};
+  const api = {crc, clipBounds, readZip, readEntry, validateManifest, swipeDirection};
   if (typeof module !== 'undefined') module.exports = api; else root.ShelfCore = api;
 })(globalThis);

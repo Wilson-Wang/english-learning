@@ -25,7 +25,9 @@ function release() {
   stream = null;
 }
 function halt() {
+  if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel()
   serial++;
+  after = null;
   clearTimeout(timer);
   if (source) {
     source.onended = null;
@@ -51,7 +53,22 @@ async function buffer(k, mine) {
   const r = item(k),
     n = eps[r.a][r.e][r.p],
     c = audio();
-  if (mine) return c.decodeAudioData(await clips[k].blob.arrayBuffer());
+  if(mine){
+ const decoded=await c.decodeAudioData(await clips[k].blob.arrayBuffer())
+ const samples=decoded.getChannelData(0)
+ let start=0,end=samples.length
+ if(C.trim){
+ const pad=Math.round(decoded.sampleRate*.15)
+ start=Math.max(0,samples.findIndex(v=>Math.abs(v)>.014)-pad)
+ while(end>start&&Math.abs(samples[end-1])<.014)end--
+ end=Math.min(samples.length,end+pad)
+ if(end-start<decoded.sampleRate*.25){start=0;end=samples.length}
+ }
+ const output=c.createBuffer(1,end-start,decoded.sampleRate)
+ const trimmed=output.getChannelData(0);trimmed.set(samples.subarray(start,end))
+ if(C.gain){const peak=trimmed.reduce((max,v)=>Math.max(max,Math.abs(v)),0);const gain=Math.min(4,.85/peak);for(let n=0;n<trimmed.length;n++)trimmed[n]*=gain}
+ return output
+}
   if (bufferCache[n]) return bufferCache[n];
   const book = books[r.a],
     ep = book.episodes[r.e];
@@ -65,10 +82,10 @@ async function buffer(k, mine) {
   bufferCache = { [n]: decoded };
   return decoded;
 }
-function sound(buf, start, end, speed, done, t, el) {
+function sound(buf, start, end, speed, done, t, el,whole,begin) {
   let node = (source = ctx.createBufferSource()),
     stamp = ctx.currentTime;
-  node.buffer = buf;
+  node.buffer = buf;node.whole=whole;node.begin=begin;node.limit=end;
   node.playbackRate.value = speed;
   node.connect(ctx.destination);
   node.onended = () => {
@@ -79,7 +96,7 @@ function sound(buf, start, end, speed, done, t, el) {
   };
   node.start(0, start, Math.max(0.01, end - start));
   node.position = () => Math.min(end, start + (ctx.currentTime - stamp) * speed);
-  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el);
+  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el,whole,begin);
   if (el) {
     function update() {
       el.value = node.position();
@@ -99,7 +116,7 @@ async function listen(k, mine, whole, done, el, offset = 0) {
     let start = el && !mine ? r.start : bounds.start,
       end = Math.min(buf.duration, el && !mine ? r.end : bounds.end);
     if (end <= start) throw Error('时间轴超出音频');
-    sound(buf, start + offset, end, mine ? 1 : S.playback[effective()].speed, done, t, el);
+    sound(buf, start + offset, end, mine ? C.voiceRate||1 : S.playback[effective()].speed, done, t, el,whole,start);
   } catch {
     if (t == serial) fail('播放失败，请重试或检查教材音频');
   }
@@ -150,7 +167,7 @@ function toggle() {
     cb();
     return;
   }
-  if (source || phase == '轮到你读啦' || phase == '准备继续') {
+  if (source || (phase == '本页无音频' && after) || phase == '轮到你读啦' || phase == '准备继续') {
     const position = currentPosition();
     let old = phase,
       resume;
@@ -198,7 +215,7 @@ function run(position = 0) {
     !seg(),
     () => {
       if (m == 0) {
-        if (!reviewing() && P + 1 == eps[B][E].length) remember(true);
+        if (!reviewing()) completePage();
         return finish();
       }
       if (m == 2) {
@@ -223,7 +240,7 @@ function postRead() {
     listen(id(), false, !seg(), nextRound);
   } else nextRound();
 }
-function nextRound() {
+function nextRound() {eventLog('round',id());
   if (round < C.count) {
     round++;
     run();
@@ -237,8 +254,7 @@ function delay(cb) {
 function advance() {
   if (reviewing()) return delay(() => step(1, true));
   if (seg() && I + 1 < lines[page()].length) return step(1, true);
-  if (P + 1 == eps[B][E].length) {
-    remember(true);
+  completePage(); if (P + 1 == eps[B][E].length) {
     if (
       E + 1 < eps[B].length &&
       (mode == 4 ? C.continuous : S.playback[mode].chain) &&
@@ -295,7 +311,7 @@ function move(d, auto = !!phase && !paused && effective() != 0) {
   paint();
   if (auto) start();
 }
-function back() {
+function back() {locked=false;
   sleepAt = 0;
   if (origin) {
     origin = false;
@@ -421,7 +437,7 @@ function study() {
     ? `<div class="deck"><progress value="${at + 1}" max="${queue.length}"></progress><div class="card pad">${bar(sub(titles[B] + ' · ' + names[B][E]), star(id()))}<div class="sentence">${r.text}</div>${b('查看原页', 'originalPage()', 'teal', 'book')}${coach()}</div><br>${row(b('再练练', 'queue.push(id());step(1)', 'soft', 'repeat'), b(done(id()) ? '恢复复习' : '已掌握', `master('${id()}')`, 'primary', 'done'))}</div>`
     : m == 4
       ? `<div class="deck stack">${cover(B, 'med')}<h2>${names[B][E]}</h2>${sub(titles[B] + ' · 第 ' + (E + 1) + ' 集')}<progress id="audioProgress" max="1" value="0"></progress>${phase || '纯听模式'}${b('返回图文', 'audioPosition=currentPosition();selectMode(C.previousMode||0)', 'soft', 'book')}${b(sleepAt > 0 ? Math.ceil((sleepAt - Date.now()) / 60000) + ' 分钟' : sleepAt ? '本集结束' : '定时', 'sleepMenu()', 'soft', 'clock')}</div>`
-      : `<div class="paperbox"><article class="paper" onclick="toggle()">正在打开教材…</article></div>${coach()}`;
+      : `<div class="paperbox"><article class="paper">正在打开教材…</article></div>${coach()}`;
   return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || P < n - 1 ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
 }
 setInterval(() => {
@@ -429,7 +445,7 @@ setInterval(() => {
   if (p && source) p.value = source.position() / source.buffer.duration;
 }, 150);
 document.addEventListener('keydown', (event) => {
-  if (!isStudy() || document.querySelector('dialog[open]') || event.target.matches('input,select')) return;
+  if (locked || !isStudy() || document.querySelector('dialog[open]') || event.target.matches('input,select')) return;
   if (event.key === ' ' && !event.target.closest('button')) {
     event.preventDefault();
     toggle();
@@ -438,18 +454,6 @@ document.addEventListener('keydown', (event) => {
   if (event.key === 'ArrowRight' && (reviewing() || P + 1 < eps[B][E].length)) move(1);
   if (event.key === 'Escape') back();
 });
-let touch;
-root.ontouchstart = (e) =>
-  (touch = e.target.closest('.paper') && e.touches.length == 1 ? e.touches[0] : null);
-root.ontouchend = (e) => {
-  if (!touch || visualViewport?.scale > 1) return;
-  let dx = e.changedTouches[0].clientX - touch.clientX;
-  if (Math.abs(dx) > 65 && Math.abs(dx) > Math.abs(e.changedTouches[0].clientY - touch.clientY)) {
-    e.preventDefault();
-    move(dx > 0 ? -1 : 1);
-  }
-  touch = null;
-};
 function write(k, data) {
   return new Promise((resolve, reject) => {
     let tx = db.transaction('takes', 'readwrite'),
@@ -475,6 +479,7 @@ function removeTake(k) {
   );
 }
 async function erase(k) {
+  if(k==='*'&&!confirm('全部录音将被永久清除，请确认已备份。'))return;
   try {
     await write(k);
     closeSheet();
@@ -520,7 +525,7 @@ async function record(auto) {
         if (t != serial) return;
         if (buf.duration < 0.35 || !buf.getChannelData(0).some((x) => Math.abs(x) > 0.012))
           return fail('没有听清，请再录一次。原录音已保留');
-        await write(k, { blob, time: Date.now(), duration: buf.duration });
+        await write(k, { blob, time: Date.now(), duration: buf.duration });eventLog('take',k);
         if (t != serial) return;
         toast('已保存最新录音');
         if (auto && C.compare) pair(nextRound);
@@ -530,12 +535,16 @@ async function record(auto) {
         if (t == serial) fail('保存失败，原录音已保留');
       }
     };
-    mr.start();
+    let voicedAt=0;mr.start();
     status('录音中');
     function draw() {
       let el = q('#live');
       if (!el) return;
       analyser.getByteTimeDomainData(arr);
+ if(C.silence){
+ if(arr.some(x=>Math.abs(x-128)>5))voicedAt=performance.now()
+ else if(voicedAt&&performance.now()-voicedAt>1200){endRec();return}
+ }
       el.innerHTML = Array.from(
         { length: 16 },
         (_, i) => '<i style="height:' + Math.min(38, 4 + Math.abs(arr[i * 8] - 128) * 2) + 'px"></i>',
@@ -565,11 +574,11 @@ function playMine() {
   listen(id(), true, false, finish);
 }
 function pair(cb) {
-  status('对照原音');
-  listen(id(), false, false, () => {
+  status(C.mineFirst?'我的录音':'对照原音');
+  listen(id(), !!C.mineFirst, false, () => {
     timer = setTimeout(() => {
-      status('我的录音');
-      listen(id(), true, false, cb);
+      status(C.mineFirst?'对照原音':'我的录音');
+      listen(id(), !C.mineFirst, false, cb);
     }, 500);
   });
 }
@@ -604,7 +613,7 @@ async function compareSheet() {
         '</h3>' +
         label(new Date(r.time).toLocaleString() + ' 录制') +
         card(wave(one, false) + wave(two, true)) +
-        label('先听原音，间隔半秒再听自己的录音') +
+        label(C.mineFirst?'先听自己的录音，再听原音':'先听原音，间隔半秒再听自己的录音') +
         row(b('连续对比', 'compareNow()', 'primary', 'play'), b('停止', 'halt()', 'soft', 'stop')) +
         card(
           switchRow('循环对比', 'loop').replace(
@@ -623,10 +632,10 @@ function sample(mine, offset = 0, cb = () => {}) {
   listen(id(), mine, false, cb, q('#range' + mine), offset);
 }
 function compareNow() {
-  sample(false, 0, () => {
+  sample(!!C.mineFirst, 0, () => {
     timer = setTimeout(
       () =>
-        sample(true, 0, () => {
+        sample(!C.mineFirst, 0, () => {
           if (C.loop) timer = setTimeout(compareNow, 500);
         }),
       500,
