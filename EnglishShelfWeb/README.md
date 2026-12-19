@@ -1,6 +1,6 @@
 # EnglishShelfWeb
 
-**v0.4**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，双指缩放 PDF。跟读默认不再听一次，自动进入下一页，不连续播放下一集。联网打开后自动检查更新，手动更新入口在「设置 → 关于英语书架」。
+**v0.5**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](../Tools/textbook/教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，双指缩放 PDF。跟读默认不再听一次，自动进入下一页，不连续播放下一集。联网打开后自动检查更新，手动更新入口在「设置 → 关于英语书架」。
 
 离线英语教材阅读 Web App，面向 iPad Safari 和添加到主屏幕后的独立 Web App。教材包是 ZIP；教材目录、剧集 PDF、逐页 MP3 和阅读进度保存在 IndexedDB。
 

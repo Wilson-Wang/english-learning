@@ -1,13 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-web_dir="$(cd "$(dirname "$0")" && pwd)"
-site_dir="$web_dir/../docs"
+cd "$(dirname "$0")"
+node build.cjs
+site="$(mktemp -d "${TMPDIR:-/tmp}/english-shelf.XXXXXXXX")"
+cp .nojekyll index.html 英语书架.html sw.js manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png "$site/"
+echo "静态站点已生成到 $site"
+if [[ ${1:-} != --deploy ]]; then exit 0; fi
 
-(cd "$web_dir" && node build.cjs)
-mkdir -p "$site_dir"
-for asset in index.html 英语书架.html sw.js manifest.webmanifest icon-192.png icon-512.png apple-touch-icon.png; do
-  cp "$web_dir/$asset" "$site_dir/"
-done
-touch "$site_dir/.nojekyll"
-echo "Pages 文件已生成到 docs/，提交到 main 后发布。"
+# Keep the deployment branch independent from the private source tree.
+remote="$(git remote get-url --push origin)"
+git -C "$site" init -q -b gh-pages
+git -C "$site" remote add origin "$remote"
+if [[ -n "$(git ls-remote --heads origin refs/heads/gh-pages)" ]]; then
+  git -C "$site" fetch -q origin refs/heads/gh-pages
+  git -C "$site" reset --soft FETCH_HEAD
+fi
+git -C "$site" add -Af .
+if ! git -C "$site" diff --cached --quiet; then
+  git -C "$site" commit -qm "Publish English Shelf $(git rev-parse --short HEAD)"
+  git -C "$site" push origin HEAD:gh-pages
+fi
