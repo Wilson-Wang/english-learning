@@ -67,6 +67,26 @@ async function run() {
     await load();
     await click('开始阅读');
     await p.waitForSelector('canvas');
+    const initial = await ev('[E,P,I,mode]');
+    for (const [width, height] of [[768,1024],[1024,768],[820,1180],[1180,820],[1024,768]]) {
+      if (width > height !== (p.viewportSize().width > p.viewportSize().height)) {
+        await p.locator('.paper').dblclick();
+        assert.equal(await ev('zoom'), 2);
+      }
+      await p.setViewportSize({width,height});
+      await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
+      assert.deepEqual(await ev('[E,P,I,mode]'), initial);
+      assert.equal(await ev('zoom'), 1, 'Rotation should restore the full page');
+      assert(await p.evaluate(() => {
+        const screen = q('#study').getBoundingClientRect();
+        const frame = q('.paperbox').getBoundingClientRect();
+        const pageRect = q('.paper').getBoundingClientRect();
+        return Math.abs(screen.height-innerHeight)<1 && Math.abs(screen.width-innerWidth)<1 &&
+          pageRect.width<=frame.width+1 && pageRect.height<=frame.height+1 &&
+          Math.min(Math.abs(frame.width-pageRect.width),Math.abs(frame.height-pageRect.height))<1;
+      }), 'Reader fills the viewport and PDF fits the available area');
+    }
+    console.log('rotation OK');
     const result = await p.evaluate(async () => {
       let pages = 0,
         audios = 0,

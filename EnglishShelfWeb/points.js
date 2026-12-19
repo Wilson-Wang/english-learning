@@ -84,7 +84,29 @@ function syncHighlight(){
  }
 }
 setInterval(syncHighlight,75)
-window.addEventListener('resize',()=>{if(q('.paper'))positionPaper(q('.paper'))})
+const readerOrientation = matchMedia('(orientation: landscape)')
+let readerFrame
+function fitReader() {
+ cancelAnimationFrame(readerFrame)
+ readerFrame = requestAnimationFrame(() => {
+  const viewport = window.visualViewport
+  if (viewport && viewport.scale !== 1) return
+  document.documentElement.style.setProperty('--reader-height', (viewport?.height || innerHeight) + 'px')
+  const paper = q('.paper')
+  if (paper) positionPaper(paper)
+ })
+}
+readerOrientation.addEventListener('change', () => {
+ clearTimeout(tapDelay)
+ tapDelay = null
+ zoom = 1
+ panX = panY = 0
+ fitReader()
+})
+window.addEventListener('resize', fitReader)
+window.visualViewport?.addEventListener('resize', fitReader)
+window.addEventListener('pageshow', fitReader)
+fitReader()
 function sentenceMenu(i){
  const k=sentenceKey(B,E,P,i)
  sheet('第 '+(i+1)+' 句',card('<div class="pad">'+row(...tokens(k).map((text,j)=>b(h(text),`wordPanel('${k}',${j})`,'soft')))+label('轻点单词查看释义或加入生词本')+row(star(k),b('听这句',`closeSheet();step(${i}-I);demo()`,'primary','play'),b('跟读',`closeSheet();mode=2;C.unit=0;step(${i}-I,true)`,'soft'))+'</div>'))
