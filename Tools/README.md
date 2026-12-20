@@ -27,3 +27,7 @@ python3 Tools/textbook/build_textbook.py --help
 `junior/`、`littlefox-v3/` 保留批次制作与复核脚本。Junior 的 Python 脚本在其目录执行，LittleFox v3 的脚本在仓库根目录以 `PYTHONPATH=. python3 Tools/littlefox-v3/脚本名.py` 执行。两组 check.sh 均从仓库根目录执行。
 
 词典输入 dict.csv、派生词库 lex 和原始教材保存在本机。重新制包前需先生成页面提取、音频及时间轴等中间数据。
+
+## 网页离线词性表
+
+在仓库根目录执行 `python3 Tools/textbook/build_pos.py`，从本地 ECDICT 文件 `Tools/littlefox-v3/dict.csv` 生成带许可声明的 `EnglishShelfWeb/word-pos.js`。常规网页构建直接使用已生成的索引，无需原词典或修改教材。

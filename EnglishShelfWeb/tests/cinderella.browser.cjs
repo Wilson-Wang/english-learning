@@ -289,8 +289,40 @@ async function run() {
     await p.locator('.word-hit').first().tap();
     await wait('!!source && !!q(".lit")');
     await p.locator('.word-hit').nth(7).click({ delay: 600 });
+    assert.equal(await p.textContent('#gloss'), '非常');
+    assert.match(await p.textContent('.word-gloss small'), /副词/);
+    assert.equal(await p.textContent('.word-card mark'), 'very');
+    await p.click('#gloss');
+    assert.equal(await p.textContent('#gloss'), '点击查看释义');
+    await p.click('#gloss');
+    await click('慢速听');
+    await click('听例句');
+    await wait('!!source');
+    await p.click('#gloss', {delay:650});
     assert.equal(await p.inputValue('#meaning'), '非常');
+    await click('取消');
     await click('收藏生词');
+    await click('取消收藏');
+    await click('撤销');
+    await p.click('#gloss', {delay:650});
+    await p.fill('#meaning', '非常，很');
+    await click('保存');
+    assert.equal(await p.textContent('#gloss'), '非常，很');
+    for(const [width,height] of [[1024,768],[768,1024],[1180,820],[820,1180]]) {
+      await p.setViewportSize({width,height});
+      await p.waitForFunction(()=>{const r=wordDialog.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight});
+    }
+    await p.mouse.click(4,4);
+    await wait('!wordDialog.open && !!source');
+    await ev('toggle();wordPanel(id(),3)');
+    assert.match(await p.textContent('.word-gloss small'), /名词/);
+    await click('关闭词卡');
+    assert(await ev('!!paused && !source'));
+    await ev('halt();mode=2;status("轮到你读啦");waitFor(8,finish);wordPanel(id(),0)');
+    await click('关闭词卡');
+    assert(await ev('phase==="轮到你读啦" && !!after'));
+    await ev('halt();mode=0;paint()');
+    console.log('word card OK');
     await click('自主阅读 ﹀');
     await click('跟读练习');
     await click('收藏');
@@ -373,8 +405,10 @@ async function run() {
     await click('完成');
     await click('返回');
     await click('书架');
+    // Reading and comparing recordings can add timed events after restoration.
+    const beforeUpdate = await ev(snapshot);
     await load();
-    assert.deepEqual(await ev(snapshot), expected);
+    assert.deepEqual(await ev(snapshot), beforeUpdate);
     await p.context().setOffline(true);
     await p.reload();
     await click('继续阅读');

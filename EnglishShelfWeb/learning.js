@@ -30,7 +30,7 @@ function flushTime(){
 document.addEventListener('pointerdown',()=>lastAction=Date.now(),true)
 setInterval(()=>{
  const now=Date.now(),elapsed=Math.min(1200,now-lastTick)/1000;lastTick=now
- const active=isStudy()&&!document.hidden&&!dlg.open
+ const active=isStudy()&&!document.hidden&&!dlg.open&&!wordDialog.open
  const kind=active?(source?(mode===4&&!reviewing()?'listen':'audio'):phase==='录音中'?'voice':view==='read'&&!phase&&mode!==4&&now-lastAction<60000?'read':''):''
  const k=kind?id():''
  if(kind!==timeKind||k!==timeKey||pendingSeconds>=15)flushTime()
@@ -104,34 +104,6 @@ function tokens(k){
 function wordKey(k,index){
  const text=tokens(k)[index],entry=books[item(k).a].dictionary?.[text.toLowerCase()]||{}
  return ['w:'+encodeURIComponent(JSON.stringify([entry.lemma||text.toLowerCase(),entry.sense||''])).replaceAll("'","%27"),{text,meaning:entry.meaning||'',ipa:entry.ipa||''}]
-}
-function pronounce(k,index){
- halt()
- const r=item(k),word=r.words?.[index]
- if(word?.end>word.start){
- const t=serial
- buffer(k,false).then(buf=>{if(t==serial)sound(buf,word.start,word.end,1,()=>{},t,null,false,word.start)}).catch(()=>toast('暂时无法播放单词'))
- return
- }
- const voice=window.speechSynthesis?.getVoices().find(v=>v.localService&&v.lang.startsWith('en'))
- if(!voice)return toast('没有本机英文语音，请听例句')
- const message=new SpeechSynthesisUtterance(tokens(k)[index])
- message.voice=voice;message.lang=voice.lang;window.speechSynthesis.speak(message)
-}
-function wordPanel(k,index){
- const [w,info]=wordKey(k,index),data=learn.words[w]||info
- sheet(h(info.text),card('<div class="pad"><h3>'+h(data.ipa||'')+'</h3><input class="search" id="meaning" maxlength="200" placeholder="添加中文释义" value="'+h(data.meaning)+'">'+row(b('读单词',`pronounce('${k}',${index})`,'soft','sound'),b('听例句',`preview('${k}')`,'soft','sound'),b(learn.words[w]?'保存修改':'收藏生词',`saveWord('${k}',${index})`,'primary','star'))+'</div>')+label('原文例句')+card([...new Set([k,...(data.refs||[])])].filter(x=>item(x)).map(x=>go(item(x).text,`jumpExample('${x}')`,titles[item(x).a])).join(''))+(learn.words[w]?row(b('移出生词本',`dropWord('${w}')`,'red'),b('单独复习',`batch(['${w}'])`,'soft')):''))
-}
-function saveWord(k,i){
- const [w,info]=wordKey(k,i)
- if(!learn.words[w])eventLog('word',w)
- learn.words[w]={...info,meaning:q('#meaning').value,refs:[...new Set([k,...(learn.words[w]?.refs||[])])],time:Date.now()}
- save();closeSheet();paint();toast('已保存生词')
-}
-function dropWord(w){
- const old=learn.words[w],plan=learn.schedule[w]
- delete learn.words[w];delete learn.schedule[w];save();closeSheet();paint()
- undoMessage('已移出生词本',()=>{learn.words[w]=old;if(plan)learn.schedule[w]=plan;save();paint()})
 }
 function undoMessage(message,fn){
  toast(message+'　撤销')

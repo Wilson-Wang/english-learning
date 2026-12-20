@@ -799,3 +799,44 @@ nav button{padding:0 12px}
 .portrait .coach{width:var(--panel)}
 }
 @media(max-width:660px){nav{gap:1vw}nav button{padding:0 7px;flex-direction:column;gap:0}.reviewbar .bar{flex-wrap:wrap}.seg button{min-width:64px}.cell{flex-wrap:wrap}}
+
+/* Floating vocabulary card */
+dialog.word-card {
+  width: min(440px, 90vw);
+  max-height: min(90dvh, calc(var(--reader-height, 100dvh) - 32px));
+  background: white;
+  padding: 18px 24px;
+  text-align: center;
+  box-shadow: 0 16px 60px #132f4230;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.word-card[style*="left:"] { margin: 0; right: auto; bottom: auto }
+.word-card::backdrop { background: #132f421a; backdrop-filter: none }
+.word-card button { min-width: 48px; min-height: 48px; height: auto }
+.word-head,.word-actions { display: flex; justify-content: space-between; gap: 12px }
+.word-head button { border-radius: 50%; padding: 0; background: #edf2f5; color: #50677a; font-size: 28px }
+.word-head .saved { color: #a96100; background: #fff1c7 }
+.word-card h2 { margin: -4px 0 4px; font-size: clamp(34px,5vw,48px); line-height: 1.15 }
+.word-ipa { font-size: 20px; color: var(--gray) }
+.word-actions { justify-content: center; margin: 18px 0 }
+.word-actions button { padding: 0 20px; gap: 7px }
+.word-gloss { background: #e5f7f1; color: #105f57; border-radius: 20px; padding: 12px; -webkit-touch-callout: none; user-select: none }
+.word-gloss small { display: block; color: inherit; font-size: 15px }
+.word-gloss small:last-child { font-size: 13px; opacity: .8 }
+.word-gloss input { width: 100%; padding: 12px; background: white; border-radius: 12px; margin-bottom: 10px }
+#gloss,.word-card .example-text,.word-card .word-origin { display: block; width: 100%; white-space: normal; background: transparent; padding: 5px; overflow-wrap: anywhere; color: inherit }
+#gloss { font-size: 25px; font-weight: 700 }
+.word-example { margin-top: 14px; text-align: left }
+.word-card .example-text { text-align: left; font: 500 22px/1.55 Georgia,serif }
+.word-card mark,.word-focus { background: #ffdf85; color: #392b0e; border-radius: 5px }
+.word-focus { opacity: .55 }
+.word-card .word-origin { text-align: left; font-size: 15px; color: var(--gray) }
+.word-origin svg { vertical-align: middle; width: 17px }
+.word-note { color: var(--t); font-size: 15px }
+.word-note:not(:empty) { border-top: 1px solid #879aa433; padding-top: 10px }
+.word-card .sounding svg { animation: wordPulse .55s infinite alternate }
+@keyframes wordPulse { to { opacity: .4; transform: scale(.78) } }
+.night .word-card { background: #232e37; color: #eef5f5 }
+.night .word-gloss { background: #153e39; color: #bceddf }
+.night #meaning { color: #202d39 }

@@ -113,7 +113,7 @@ function sound(buf, start, end, speed, done, t, el,whole,begin, retry = true) {
   };
   node.start(0, start, Math.max(0.01, end - start));
   node.position = () => Math.min(end, start + (context.currentTime - stamp) * speed);
-  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el,whole,begin);
+  node.resumeAt = (pos) => sound(buf, pos, end, speed, done, serial, el,whole,begin);
   // A system interruption can freeze the audio clock without firing ended.
   let last = stamp;
   function checkClock() {
@@ -685,10 +685,11 @@ function compareNow() {
 }
 document.onvisibilitychange = () => {
   if (document.hidden) {
+    if (wordDialog.open) closeWord(false);
     settingsPause = null;
     halt();
     discardAudio();
     if (isStudy()) paint();
   }
 };
-window.onpagehide = () => { halt(); discardAudio(); };
+window.onpagehide = () => { if (wordDialog.open) closeWord(false); halt(); discardAudio(); };

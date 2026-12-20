@@ -426,10 +426,12 @@ function prefs() {
         go('复读设置', 'options(3)') +
         go('纯听设置', 'options(4)'),
     ) +
+    label('单词学习') +
+    card(b('打开词卡自动发音<i class="switch"></i>', 'C.wordAudio=C.wordAudio===false;save();paint()', 'cell '+(C.wordAudio!==false?'yes':''),'','打开词卡自动发音')) +
     label('显示') +
     card(go('阅读背景与字号', 'options(5)')) +
     label('数据与存储') +
-    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.5')) +
+    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.5.1')) +
     label('学习数据仅保存在当前设备') +
     '</div>' +
     nav(3)
