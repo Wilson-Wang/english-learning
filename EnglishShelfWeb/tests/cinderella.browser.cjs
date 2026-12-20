@@ -175,6 +175,7 @@ async function run() {
       [820, 1180],
     ]) {
       await p.setViewportSize({ width, height });
+      await wait('Math.abs(q("#study").clientHeight - innerHeight) < 1');
       for (let m = 0; m < 5; m++)
         for (let j of [0, 1, 10, 11]) {
           const layout = await p.evaluate(
@@ -258,6 +259,27 @@ async function run() {
       paint();
     }, original);
     console.log('playback OK');
+    await ev('halt(); P=1; I=0; mode=0; start()');
+    await wait('source && ctx.currentTime > 0');
+    await ev('toggle(); ctx.suspend()');
+    await ev('toggle()');
+    await p.waitForFunction(() => source && ctx.state === 'running', null, {timeout: 1800});
+    await ev('halt(); ctx.close()');
+    await ev('start()');
+    await wait('source && ctx.state === "running"');
+    await ev('halt(); Object.defineProperty(ctx,"state",{value:"interrupted",configurable:true}); start()');
+    await wait('source && ctx.state === "running"');
+    await ev('halt(); start()');
+    await wait('!!source');
+    await ev('ctx.suspend()');
+    await wait('source && ctx.state === "running" && source.position()>0');
+    await ev('window.dispatchEvent(new Event("pagehide"))');
+    assert(await ev('!source && !phase && !ctx'));
+    await ev('start()');
+    await wait('source && ctx.state === "running"');
+    await ev('halt()');
+    console.log('audio recovery OK');
+
     await ev('mode=0;P=1;I=0;paint()');
     await p.waitForSelector('.word-hit');
     await p.locator('.word-hit').first().dblclick();

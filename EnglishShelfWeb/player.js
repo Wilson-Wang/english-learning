@@ -14,10 +14,24 @@ let ctx,
 const reviewing = () => view == 'review',
   effective = () => (reviewing() ? reviewMode : mode),
   seg = () => reviewing() || (mode == 2 && !C.unit && lines[page()]?.length > 0);
+let audioWatch, resuming;
+function discardAudio() {
+  const old = ctx;
+  ctx = resuming = null;
+  if (old && old.state !== 'closed') old.close().catch(() => {});
+}
 function audio() {
-  ctx ||= new AudioContext();
-  if (ctx.state == 'suspended') ctx.resume();
-  return ctx;
+  if (ctx?.state === 'closed' || ctx?.state === 'interrupted') discardAudio();
+  const current = ctx ||= new AudioContext();
+  if (current.state === 'suspended' && resuming !== current) {
+    resuming = current;
+    current.resume().catch(() => {
+      if (ctx === current && !source && !stream) discardAudio();
+    }).finally(() => {
+      if (resuming === current) resuming = null;
+    });
+  }
+  return current;
 }
 function release() {
   cancelAnimationFrame(raf);
@@ -27,6 +41,7 @@ function release() {
 function halt() {
   if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel()
   serial++;
+  clearTimeout(audioWatch);
   after = null;
   clearTimeout(timer);
   if (source) {
@@ -82,21 +97,47 @@ async function buffer(k, mine) {
   bufferCache = { [n]: decoded };
   return decoded;
 }
-function sound(buf, start, end, speed, done, t, el,whole,begin) {
-  let node = (source = ctx.createBufferSource()),
-    stamp = ctx.currentTime;
+function sound(buf, start, end, speed, done, t, el,whole,begin, retry = true) {
+  const context = audio();
+  const node = source = context.createBufferSource();
+  const stamp = context.currentTime;
   node.buffer = buf;node.whole=whole;node.begin=begin;node.limit=end;
   node.playbackRate.value = speed;
-  node.connect(ctx.destination);
+  node.connect(context.destination);
   node.onended = () => {
-    if (t != serial) return;
+    if (t != serial || source !== node) return;
+    clearTimeout(audioWatch);
     source = null;
     cancelAnimationFrame(raf);
     done();
   };
   node.start(0, start, Math.max(0.01, end - start));
-  node.position = () => Math.min(end, start + (ctx.currentTime - stamp) * speed);
+  node.position = () => Math.min(end, start + (context.currentTime - stamp) * speed);
   node.resumeAt = (pos) => sound(buf, pos, end, speed, done, t, el,whole,begin);
+  // A system interruption can freeze the audio clock without firing ended.
+  let last = stamp;
+  function checkClock() {
+    if (source !== node || t !== serial || document.hidden) return;
+    if (context.currentTime > last && context.state === 'running') {
+      last = context.currentTime;
+      audioWatch = setTimeout(checkClock, 1200);
+      return;
+    }
+    const position = node.position();
+    node.onended = null;
+    node.stop();
+    source = null;
+    cancelAnimationFrame(raf);
+    discardAudio();
+    if (!retry) return fail('音频中断，请点播放继续');
+    try {
+      sound(buf, position, end, speed, done, t, el, whole, begin, false);
+    } catch {
+      fail('音频中断，请点播放继续');
+    }
+  }
+  clearTimeout(audioWatch);
+  audioWatch = setTimeout(checkClock, 1200);
   if (el) {
     function update() {
       el.value = node.position();
@@ -646,7 +687,8 @@ document.onvisibilitychange = () => {
   if (document.hidden) {
     settingsPause = null;
     halt();
+    discardAudio();
     if (isStudy()) paint();
   }
 };
-window.onpagehide = halt;
+window.onpagehide = () => { halt(); discardAudio(); };
