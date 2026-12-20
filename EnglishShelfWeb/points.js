@@ -39,7 +39,7 @@ function attachPage(box){
   if(word!=null)press.timer=setTimeout(()=>{
    cancelPdfPress()
    if(frame.isConnected && !wordDialog.open && !dlg.open)
-    wordPanel(sentenceKey(B,E,P,+line),+word)
+    wordPanel(sentenceKey(B,E,P,+line),+word,{autoSave:true})
   },450)
  }
  frame.onpointercancel=frame.onlostpointercapture=e=>{
@@ -62,7 +62,12 @@ function attachPage(box){
    return
   }
   if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
-     e.timeStamp-tap.time>450 || tap.line==null)return
+     e.timeStamp-tap.time>450)return
+  if(tap.line==null){
+   if(!rows.length)return toast('本页无音频')
+   demo(true)
+   return
+  }
   I=+tap.line
   remember()
   demo()

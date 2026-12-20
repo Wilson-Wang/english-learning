@@ -79,7 +79,7 @@ function cards(){
  const [k,...rest]=activeBatch()
  const w=learn.words[k],r=item(ref(k))
  return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w?h(w.text):r.text)+'</h2>'+
- (revealed?(w?'<h3>'+h(w.meaning||'未填写释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub('先想一想，再听原音')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
+ (revealed?(w?'<h3>'+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub('先想一想，再听原音')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
 }
 function rateCard(g){
  halt()
@@ -101,9 +101,18 @@ function tokens(k){
  const r=item(k)
  return r.words?.length?r.words.map(w=>w.text):JSON.parse(decodeURIComponent(k))[4].match(/[A-Za-z0-9]+(?:['’][A-Za-z0-9]+)*/g)||[]
 }
-function wordKey(k,index){
- const text=tokens(k)[index],entry=books[item(k).a].dictionary?.[text.toLowerCase()]||{}
- return ['w:'+encodeURIComponent(JSON.stringify([entry.lemma||text.toLowerCase(),entry.sense||''])).replaceAll("'","%27"),{text,meaning:entry.meaning||'',ipa:entry.ipa||''}]
+function wordKey(k,index,legacy=false){
+ const r=item(k), words=tokens(k)
+ const phrase=r.phrases?.find(p=>index>=p.first && index<=p.last)
+ const first=phrase?.first??index, last=phrase?.last??index
+ const text=words.slice(first,last+1).join(' ')
+ const meaning=phrase?.meaning||r.words?.[index]?.meaning||''
+ const entry=books[r.a].dictionary?.[words[index].toLowerCase()]||{}
+ const identity=legacy||(!meaning&&!phrase)
+  ? [entry.lemma||words[index].toLowerCase(),entry.sense||'']
+  : [text.toLowerCase(),phrase?.senseId||r.words?.[index]?.senseId||meaning]
+ const key='w:'+encodeURIComponent(JSON.stringify(identity)).replaceAll("'","%27")
+ return [key,{text,meaning},{first,last,translation:r.translation}]
 }
 function undoMessage(message,fn){
  toast(message+'　撤销')
@@ -114,12 +123,19 @@ function vocab(){
  sheet('我的生词',row(b('复习生词',"batch(Object.keys(learn.words).filter(w=>ref(w)))",'primary'))+'<input class="search" placeholder="搜索单词、释义或教材" oninput="wordFilter=this.value.toLowerCase();wordRows()"><div id="wordRows"></div>')
  wordFilter='';wordRows()
 }
+function savedWord(k,w){
+ const list=tokens(k)
+ const idx=list.findIndex((_,i)=>wordKey(k,i)[0]===w)
+ if(idx>=0)return {idx,meaning:wordKey(k,idx)[1].meaning||learn.words[w].meaning}
+ const old=list.findIndex((text,i)=>wordKey(k,i,true)[0]===w||text.toLowerCase()===learn.words[w].text.toLowerCase())
+ return {idx:old,meaning:old<0?learn.words[w].meaning:wordKey(k,old)[1].meaning||learn.words[w].meaning}
+}
 function wordRows(){
  q('#wordRows').innerHTML=card(Object.entries(learn.words).map(([w,v])=>{
  const k=ref(w);if(!k)return ''
- const r=item(k),idx=tokens(k).findIndex((_,i)=>wordKey(k,i)[0]===w)
- if(idx<0||!(v.text+v.meaning+titles[r.a]).toLowerCase().includes(wordFilter))return ''
- return go(h(v.text)+' · '+h(v.meaning),`wordPanel('${k}',${idx})`,learn.schedule[w]?.mastered?'已掌握':titles[r.a])
+ const r=item(k),{idx,meaning}=savedWord(k,w)
+ if(idx<0||!(v.text+meaning+titles[r.a]).toLowerCase().includes(wordFilter))return ''
+ return go(h(v.text)+' · '+h(meaning),`wordPanel('${k}',${idx},{savedKey:'${w}'})`,learn.schedule[w]?.mastered?'已掌握':titles[r.a])
  }).join('')||label('长按教材中的词，或在句子目录中选词收藏'))
 }
 function resetEpisode(a){sheet('重置阅读位置',card(names[a].map((n,e)=>go(n,`clearProgress(${a},${e})`)).join('')))}

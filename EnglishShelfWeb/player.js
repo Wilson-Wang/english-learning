@@ -172,10 +172,10 @@ function finish() {
   halt();
   paint();
 }
-function demo() {
+function demo(whole=false) {
   halt();
   status('正在听原音');
-  listen(id(), false, false, finish);
+  listen(id(), false, whole, finish);
 }
 function waitFor(seconds, cb) {
   let end = performance.now() + seconds * 1000,
@@ -454,7 +454,7 @@ function coach() {
             )
           : '';
   return `<section class="coach card">${!compact && !reviewing() ? bar(star(k), '<div class="sentence">' + r.text + '</div>' + (mine ? b('', 'playMine()', 'teal', 'bars', '我的录音') : '<span style="width:44px"></span>')) : ''}
-${row(!reviewing() && !compact ? b('上一句', I ? 'step(-1)' : '', '', 'back') : '', `<span class="${recording ? 'red' : 'teal'}">${phase || (!compact ? '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句' : '单击听句 · 长按查词')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`, waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '', !reviewing() && !compact ? b('下一句', I < lines[page()].length - 1 ? 'step(1)' : '', '', 'next') : '', buttons)}</section>`;
+${row(!reviewing() && !compact ? b('上一句', I ? 'step(-1)' : '', '', 'back') : '', `<span class="${recording ? 'red' : 'teal'}">${phase || (!compact ? '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句' : '点空白听整页 · 点句听原音 · 长按查词')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`, waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '', !reviewing() && !compact ? b('下一句', I < lines[page()].length - 1 ? 'step(1)' : '', '', 'next') : '', buttons)}</section>`;
 }
 function study() {
   let rev = reviewing(),

@@ -283,9 +283,8 @@ async function run() {
     await very.click({delay:120});
     await wait('!!source');
     await ev('halt();paint()');
-    await p.locator('.paper').dblclick({position:{x:3,y:3}});
-    await p.waitForTimeout(350);
-    assert(await ev('!phase && !wordDialog.open && !pdfPress'));
+    await p.locator('.paper').tap({position:{x:3,y:3}});
+    await wait('source?.whole && source.begin===0 && source.limit===source.buffer.duration');
     assert.equal(await ev("getComputedStyle(q('.paper')).transform"),'none');
     const swipe = async dx => {
       const box = await p.locator('.paper').boundingBox();
@@ -334,25 +333,15 @@ async function run() {
     await very.tap();
     await wait('!!source && !source.whole && !!q(".lit") && !wordDialog.open');
     await very.click({delay:600});
-    assert.equal(await p.textContent('#gloss'), '非常');
-    assert.match(await p.textContent('.word-gloss small'), /副词/);
+    assert.equal(await p.textContent('#gloss'), await ev('currentWord.r.words[7].meaning || "暂无本句释义"'));
     assert.equal(await p.textContent('.word-card mark'), 'very');
-    await p.click('#gloss');
-    assert.equal(await p.textContent('#gloss'), '点击查看释义');
-    await p.click('#gloss');
-    await click('慢速听');
-    await click('听例句');
+    assert.equal(await ev('q(".translation")?.textContent'),await ev('currentWord.r.translation'));
+    await click('听发音');
+    await click('听原句');
     await wait('!!source');
-    await p.click('#gloss', {delay:650});
-    assert.equal(await p.inputValue('#meaning'), '非常');
-    await click('取消');
-    await click('收藏生词');
+    assert.equal(await ev('Object.keys(learn.words).length'),1);
     await click('取消收藏');
     await click('撤销');
-    await p.click('#gloss', {delay:650});
-    await p.fill('#meaning', '非常，很');
-    await click('保存');
-    assert.equal(await p.textContent('#gloss'), '非常，很');
     for(const [width,height] of [[1024,768],[768,1024],[1180,820],[820,1180]]) {
       await p.setViewportSize({width,height});
       await p.waitForFunction(()=>{const r=wordDialog.getBoundingClientRect();return r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight});
@@ -360,7 +349,7 @@ async function run() {
     await p.mouse.click(4,4);
     await wait('!wordDialog.open && !!source');
     await ev('toggle();wordPanel(id(),3)');
-    assert.match(await p.textContent('.word-gloss small'), /名词/);
+    assert(await ev('q(".word-card mark").textContent.includes(tokens(id())[3])'));
     await click('关闭词卡');
     assert(await ev('!!paused && !source'));
     await ev('halt();mode=2;status("轮到你读啦");waitFor(8,finish);wordPanel(id(),0)');

@@ -36,7 +36,7 @@ test(
     const m = JSON.parse(await (await ShelfCore.readEntry(f, index.get('manifest.json'))).text());
     assert.equal(m.formatVersion, 3);
     for (const [name, change, pattern] of [
-      ['version', (a) => (a.formatVersion = 4), /formatVersion/],
+      ['version', (a) => (a.formatVersion = 5), /formatVersion/],
       ['duplicate ID', (a, e) => (a.episodes[1].id = e.id), /重复/],
       ['path traversal', (a, e) => (e.pdf = '../x.pdf'), /路径/],
       ['missing audio', (a, e) => (e.pageAudio[2] = 'missing.mp3'), /缺少文件/],

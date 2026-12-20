@@ -1,9 +1,9 @@
 const wordDialog = document.body.appendChild(document.createElement('dialog'));
 wordDialog.className = 'word-card';
 wordDialog.setAttribute('aria-label', '单词学习');
-let currentWord, readingPause, wordHold;
+let currentWord, readingPause;
 
-function wordPanel(k, index) {
+function wordPanel(k, index, {savedKey, autoSave=false}={}) {
   if (['准备麦克风…','录音中','保存中…'].includes(phase)) return;
   if (!wordDialog.open) {
     const running = !paused && !!(source || after);
@@ -11,11 +11,11 @@ function wordPanel(k, index) {
     readingPause = { running, paused, round };
   }
   stopWordAudio();
-  const [key, info] = wordKey(k,index);
-  const r = item(k);
-  const tag = books[r.a].dictionary?.[info.text.toLowerCase()]?.pos;
-  const pos = typeof tag === 'string' && tag.trim() || wordPos.get(info.text.toLowerCase());
-  currentWord = { k,index,key,info,r,pos };
+  const [key, info, span] = wordKey(k,index);
+  const previous = wordKey(k,index,true)[0];
+  const linked = !learn.words[key] && span.first===span.last && learn.words[previous]?.refs.includes(k);
+  currentWord = { k,index,key:savedKey || (linked ? previous : key),info,r:item(k),span };
+  if (autoSave) storeWord();
   renderWord();
   if (!wordDialog.open) wordDialog.showModal();
   positionWord();
@@ -44,7 +44,6 @@ window.addEventListener('resize', () => requestAnimationFrame(positionWord));
 new ResizeObserver(positionWord).observe(wordDialog);
 
 function closeWord(restore=true) {
-  clearTimeout(wordHold);
   stopWordAudio();
   wordDialog.close();
   q('.word-focus')?.classList.remove('word-focus');
@@ -75,20 +74,17 @@ wordDialog.onclick = e => {
 };
 
 function renderWord() {
-  clearTimeout(wordHold);
-  const {k,index,key,info,pos,r} = currentWord;
-  const saved = learn.words[key], plan = learn.schedule[key];
-  const meaning = saved?.meaning ?? info.meaning;
-  const dueDate = plan?.due;
-  const review = plan?.mastered ? '已掌握' : !dueDate || dueDate<=day() ? '今天可复习' :
-    '下次复习 · '+(dueDate===day(1)?'明天':dueDate);
+  const {k,key,info,span} = currentWord;
+  const saved = learn.words[key];
+  const meaning = info.meaning;
   const text = JSON.parse(decodeURIComponent(k))[4];
-  let offset = 0, sentence = h(text);
-  for (const token of tokens(k).slice(0,index+1)) {
+  let offset = 0, start, sentence = h(text);
+  for (const [i,token] of tokens(k).slice(0,span.last+1).entries()) {
     const at = text.toLowerCase().indexOf(token.toLowerCase(),offset);
-    if (at<0) { sentence = h(text); break; }
+    if (at<0) break;
+    if (i===span.first) start=at;
     offset = at+token.length;
-    sentence = h(text.slice(0,at))+'<mark>'+h(text.slice(at,offset))+'</mark>'+h(text.slice(offset));
+    if (i===span.last) sentence = h(text.slice(0,start))+'<mark>'+h(text.slice(start,offset))+'</mark>'+h(text.slice(offset));
   }
   wordDialog.innerHTML = `
     <div class="word-head">
@@ -96,59 +92,32 @@ function renderWord() {
       ${b('×','closeWord()','word-close','','关闭词卡')}
     </div>
     <h2 lang="en">${h(info.text)}</h2>
-    ${info.ipa?'<div class="word-ipa">'+h(info.ipa)+'</div>':''}
+    <div id="gloss">${h(meaning||'暂无本句释义')}</div>
     <div class="word-actions">
       ${b('听发音','playWord(1)','primary normal','sound')}
-      ${b('慢速听','playWord(0.75)','soft slow','clock')}
-    </div>
-    <div class="word-gloss">
-      ${pos?'<small>'+h(pos)+'</small>':''}
-      <button id="gloss" aria-label="显示或隐藏释义">${h(meaning||'暂无释义')}</button>
-      <small>轻点显隐 · 长按编辑</small>
+      ${b('听原句','playWord(0)','soft example','book')}
     </div>
     <div class="word-example">
-      ${bar('<strong>原文例句</strong>', b('听例句','playWord(0)','teal example','sound'))}
-      <button lang="en" class="example-text" onclick="playWord(0)">${sentence}</button>
-      <button class="word-origin" onclick="openWordSource()">${h(titles[r.a])} · 第 ${r.e+1} 集 · 第 ${r.p+1} 页 ${icon('next')}</button>
+      <small>书中原句</small>
+      <p lang="en" class="example-text">${sentence}</p>
+      ${span.translation?'<div class="translation">'+h(span.translation)+'</div>':''}
     </div>
     <div class="word-feedback" role="status"></div>
-    <div class="word-note" role="status">${saved?'已收藏 · '+review:''}</div>`;
-  const gloss = q('#gloss');
-  gloss.oncontextmenu = e => e.preventDefault();
-  gloss.onpointerdown = () => {
-    wordHold = setTimeout(() => {
-      const box = q('.word-gloss');
-      box.innerHTML = '<input id="meaning" maxlength="200" aria-label="中文释义">'+
-        row(b('取消','renderWord()','soft'),b(saved?'保存':'保存并收藏','storeWord(document.getElementById(\'meaning\').value)','primary'));
-      q('#meaning').value = meaning;
-      q('#meaning').focus();
-    },550);
-  };
-  gloss.onpointerup = gloss.onpointercancel = gloss.onpointerleave = () => clearTimeout(wordHold);
-  gloss.onclick = () => {
-    currentWord.hidden = !currentWord.hidden;
-    gloss.textContent = currentWord.hidden ? '点击查看释义' : meaning || '暂无释义';
-  };
-  currentWord.hidden = false;
+    <div class="word-note" role="status"></div>`;
   positionWord();
 }
-function openWordSource() {
-  const k = currentWord.k;
-  closeWord(false);
-  jumpExample(k);
-}
-function storeWord(meaning) {
+function storeWord() {
   const {k,key,info} = currentWord;
   const old = learn.words[key];
+  if (old?.refs.includes(k) && (!info.meaning || old.meaning===info.meaning)) return;
   if (!old) eventLog('word',key);
-  learn.words[key] = {...info,meaning:meaning.trim(),refs:[...new Set([k,...(old?.refs||[])])],time:Date.now()};
+  learn.words[key] = {...info,meaning:info.meaning||old?.meaning||'',refs:[...new Set([k,...(old?.refs||[])])],time:Date.now()};
   save();
-  renderWord();
 }
 function toggleWord() {
-  const {key,info} = currentWord;
+  const {key} = currentWord;
   const old = learn.words[key], plan = learn.schedule[key];
-  if (!old) return storeWord(info.meaning);
+  if (!old) { storeWord(); return renderWord(); }
   delete learn.words[key];
   delete learn.schedule[key];
   save();
@@ -170,7 +139,7 @@ async function playWord(rate) {
   stopWordAudio();
   const {k,index,r,info} = currentWord, t = serial;
   q('.word-feedback').textContent = '';
-  const button = wordDialog.querySelector(!rate?'.example':rate===1?'.normal':'.slow');
+  const button = wordDialog.querySelector(rate?'.normal':'.example');
   button.classList.add('sounding');
   const end = () => button.classList.remove('sounding');
   const failed = () => {
@@ -178,7 +147,8 @@ async function playWord(rate) {
     end();
     q('.word-feedback').textContent = rate?'单词发音不可用，请听例句':'例句播放失败，请重试';
   };
-  const word = r.words?.[index];
+  const {first,last} = currentWord.span;
+  const word = {start:r.words?.[first]?.start,end:r.words?.[last]?.end};
   try {
     if (!rate || word?.end>word?.start) {
       const buf = await buffer(k,false);

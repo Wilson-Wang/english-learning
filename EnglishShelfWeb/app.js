@@ -30,6 +30,8 @@ async function importBook(file, expectedSeriesId = null) {
   const manifest = ShelfCore.validateManifest(JSON.parse(await (await ShelfCore.readEntry(file,entries.get('manifest.json'))).text()),entries);
   if (expectedSeriesId && manifest.seriesId !== expectedSeriesId) throw Error('所选教材包不属于当前剧集，请选择对应的更新包');
   const existing = books.find(book => book.seriesId === manifest.seriesId);
+  if (existing?.formatVersion === 4 && (manifest.formatVersion !== 4 || manifest.packageVersion < existing.packageVersion))
+    throw Error('所选教材版本较旧，已保留当前教材');
   manifest.bytes=file.size;
   const estimate=await globalThis.navigator?.storage?.estimate?.();
   if(estimate?.quota && [...entries.values()].reduce((n,e)=>n+e.unpacked,0)>estimate.quota-estimate.usage)throw Error('剩余空间不足，请清理后重试');
@@ -41,7 +43,8 @@ async function importBook(file, expectedSeriesId = null) {
       else if(JSON.stringify(old.get(ep.id).pageSentences)!==JSON.stringify(ep.pageSentences)||old.get(ep.id).title!==ep.title)changed++
       old.delete(ep.id)
     }
-    if(!confirm(`更新《${manifest.title}》？新增 ${added} 集，标题或句子变化 ${changed} 集，移除 ${old.size} 集。无法匹配的收藏和录音保留待关联。`))return
+    const version = book => book.formatVersion === 4 ? 'v4 第 '+book.packageVersion+' 版' : 'v'+book.formatVersion;
+    if(!confirm(`更新《${manifest.title}》？${version(existing)} → ${version(manifest)}。新增 ${added} 集，标题或句子变化 ${changed} 集，移除 ${old.size} 集。无法匹配的收藏和录音保留待关联。`))return
   }
   const groups = manifest.episodes.map(ep => ({episode:ep, paths:[...new Set([ep.pdf,...Object.values(ep.pageAudio)])]}));
   total = groups.reduce((sum,group) => sum + group.paths.length + (group.episode.cover ? 1 : 0), manifest.cover ? 1 : 0);

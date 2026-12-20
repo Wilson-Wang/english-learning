@@ -225,7 +225,7 @@ function manage() {
   );
 }
 function manageBook(i) {
-  sheet(titles[i], card(go('重置单集进度',`resetEpisode(${i})`)+go('更新剧集', `importZip(${i})`) + b('删除教材', `deleteBook(${i})`, 'cell red')));
+  sheet(titles[i], card(go('重置单集进度',`resetEpisode(${i})`)+go('更新教材', `importZip(${i})`, books[i].formatVersion===4?'v4 第 '+books[i].packageVersion+' 版':'v'+books[i].formatVersion) + b('删除教材', `deleteBook(${i})`, 'cell red')));
 }
 async function deleteBook(i) {
   if (!confirm('删除《' + books[i].title + '》？保留学习数据，重新导入同一教材后恢复。')) return;
