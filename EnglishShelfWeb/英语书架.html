@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><title>英语书架 · English Shelf</title><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="英语书架"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><style>/* shelf-theme */
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"><title>英语书架 · English Shelf</title><meta name="theme-color" content="#ffffff"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="英语书架"><meta name="apple-mobile-web-app-status-bar-style" content="default"><link rel="manifest" href="./manifest.webmanifest"><link rel="apple-touch-icon" href="./apple-touch-icon.png"><style>/* shelf-theme */
 * {
   box-sizing: border-box;
   -webkit-tap-highlight-color: transparent;
@@ -779,6 +779,8 @@ nav button{padding:0 12px}
 .trend i{background:var(--t);display:block;max-width:45px;border-radius:7px;margin:0 auto 6px}
 .prompt{font:600 clamp(26px,4vw,42px)/1.35 Georgia;text-align:center;padding:7vh 0}
 .download{display:block;text-align:center;line-height:46px}
+#study,dialog.word-card{touch-action:manipulation}
+.paperbox *{touch-action:none}
 .paperbox{overflow:hidden;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .paper{position:relative;touch-action:none;user-select:none;-webkit-touch-callout:none}
 .region,.word-hit{position:absolute}
@@ -1776,7 +1778,7 @@ function release() {
   stream = null;
 }
 function halt() {
-  cancelPdfTap();
+  cancelPdfPress();
   if(window.speechSynthesis?.speaking)window.speechSynthesis.cancel()
   serial++;
   clearTimeout(audioWatch);
@@ -2191,7 +2193,7 @@ function coach() {
             )
           : '';
   return `<section class="coach card">${!compact && !reviewing() ? bar(star(k), '<div class="sentence">' + r.text + '</div>' + (mine ? b('', 'playMine()', 'teal', 'bars', '我的录音') : '<span style="width:44px"></span>')) : ''}
-${row(!reviewing() && !compact ? b('上一句', I ? 'step(-1)' : '', '', 'back') : '', `<span class="${recording ? 'red' : 'teal'}">${phase || (!compact ? '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句' : '单击听句 · 双击查词')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`, waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '', !reviewing() && !compact ? b('下一句', I < lines[page()].length - 1 ? 'step(1)' : '', '', 'next') : '', buttons)}</section>`;
+${row(!reviewing() && !compact ? b('上一句', I ? 'step(-1)' : '', '', 'back') : '', `<span class="${recording ? 'red' : 'teal'}">${phase || (!compact ? '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句' : '单击听句 · 长按查词')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`, waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '', !reviewing() && !compact ? b('下一句', I < lines[page()].length - 1 ? 'step(1)' : '', '', 'next') : '', buttons)}</section>`;
 }
 function study() {
   let rev = reviewing(),
@@ -2554,7 +2556,7 @@ function wordRows(){
  const r=item(k),idx=tokens(k).findIndex((_,i)=>wordKey(k,i)[0]===w)
  if(idx<0||!(v.text+v.meaning+titles[r.a]).toLowerCase().includes(wordFilter))return ''
  return go(h(v.text)+' · '+h(v.meaning),`wordPanel('${k}',${idx})`,learn.schedule[w]?.mastered?'已掌握':titles[r.a])
- }).join('')||label('双击教材中的词，或在句子目录中选词收藏'))
+ }).join('')||label('长按教材中的词，或在句子目录中选词收藏'))
 }
 function resetEpisode(a){sheet('重置阅读位置',card(names[a].map((n,e)=>go(n,`clearProgress(${a},${e})`)).join('')))}
 async function clearProgress(a,e){
@@ -2941,10 +2943,14 @@ async function playWord(rate) {
   } catch { failed(); }
 }
 </script><script>
-let locked=false,pendingTap,wake,lastBreak=Date.now(),highlightIndex=-1
-function cancelPdfTap(){
- clearTimeout(pendingTap?.timer)
- pendingTap=null
+let locked=false,pdfPress,wake,lastBreak=Date.now(),highlightIndex=-1
+function cancelPdfPress(){
+ clearTimeout(pdfPress?.timer)
+ pdfPress=null
+}
+// PDF input uses pointer events. Cancel WebKit's separate native zoom gestures.
+function preventPdfZoom(event) {
+ if (event.cancelable) event.preventDefault()
 }
 function attachPage(box){
  const rows=lines[page()]
@@ -2961,35 +2967,40 @@ function attachPage(box){
  highlightIndex=-1
  syncHighlight()
  const frame=box.parentElement
- let first
+ for (const type of ['touchend','gesturestart','gesturechange','dblclick']) {
+  frame.addEventListener(type,preventPdfZoom,{capture:true,passive:false})
+ }
  frame.oncontextmenu=frame.onselectstart=frame.ondragstart=e=>e.preventDefault()
  frame.onpointerdown=e=>{
   if(e.button!==0)return
   e.preventDefault()
-  if(!e.isPrimary || first){
-   first=null
-   cancelPdfTap()
+  if(!e.isPrimary || pdfPress){
+   cancelPdfPress()
    return
   }
   frame.setPointerCapture(e.pointerId)
   const {line,word}=e.target.dataset
-  first={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,line,word}
-  if(pendingTap){
-   first.double=word!=null && pendingTap.line===line && pendingTap.word===word &&
-    pendingTap.page===page() && pendingTap.serial===serial
-   cancelPdfTap()
-  }
+  const press=pdfPress={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,line}
+  if(word!=null)press.timer=setTimeout(()=>{
+   cancelPdfPress()
+   if(frame.isConnected && !wordDialog.open && !dlg.open)
+    wordPanel(sentenceKey(B,E,P,+line),+word)
+  },450)
  }
  frame.onpointercancel=frame.onlostpointercapture=e=>{
-  if(first?.id===e.pointerId)first=null
+  if(pdfPress?.id===e.pointerId)cancelPdfPress()
  }
  frame.onpointermove=e=>{
-  if(first?.id===e.pointerId && Math.hypot(e.clientX-first.x,e.clientY-first.y)>14)first.moved=true
+  if(pdfPress?.id!==e.pointerId)return
+  if(Math.hypot(e.clientX-pdfPress.x,e.clientY-pdfPress.y)>14){
+   clearTimeout(pdfPress.timer)
+   pdfPress.moved=true
+  }
  }
  frame.onpointerup=e=>{
-  if(first?.id!==e.pointerId)return
-  const tap=first
-  first=null
+  if(pdfPress?.id!==e.pointerId)return
+  const tap=pdfPress
+  cancelPdfPress()
   const direction=ShelfCore.swipeDirection(tap.x,tap.y,e.clientX,e.clientY)
   if(direction){
    if(P+direction>=0 && P+direction<eps[B][E].length)move(direction)
@@ -2997,21 +3008,9 @@ function attachPage(box){
   }
   if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
      e.timeStamp-tap.time>450 || tap.line==null)return
-  if(tap.double){
-   wordPanel(sentenceKey(B,E,P,+tap.line),+tap.word)
-   return
-  }
-  const play=()=>{
-   I=+tap.line
-   remember()
-   demo()
-  }
-  if(tap.word==null)return play()
-  pendingTap={...tap,page:page(),serial,timer:setTimeout(()=>{
-   const next=pendingTap
-   pendingTap=null
-   if(view==='read' && !dlg.open && !wordDialog.open && next.page===page() && next.serial===serial)play()
-  },300)}
+  I=+tap.line
+  remember()
+  demo()
  }
 }
 function point(i){halt();I=i;remember();if(seg())start();else demo()}
@@ -3036,7 +3035,7 @@ function fitReader() {
  })
 }
 readerOrientation.addEventListener('change', () => {
- cancelPdfTap()
+ cancelPdfPress()
  fitReader()
 })
 window.addEventListener('resize', fitReader)
@@ -3238,7 +3237,7 @@ async function restoreAll(file){
  }catch(e){panel.textContent='恢复失败 · '+e.message}
 }
 </script><script>
-const BUILD = 'a39f26bbeeb8';
+const BUILD = '5b38f0ef68ca';
 const sw = location.protocol !== 'file:' && window.isSecureContext && navigator.serviceWorker;
 let pendingBuild, registration, checking = false;
 

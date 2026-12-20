@@ -43,7 +43,7 @@ async function run() {
   let p,
     accept = true;
   async function fresh() {
-    p = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true });
+    p = await browser.newPage({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true });
     p.setDefaultTimeout(20000);
     p.on('pageerror', (e) => {
       console.error(e);
@@ -280,10 +280,12 @@ async function run() {
     await p.waitForSelector('.word-hit');
     const firstWord = p.locator('.word-hit').first();
     const very = p.locator('.word-hit').nth(7);
-    await very.click({delay:600});
+    await very.click({delay:120});
+    await wait('!!source');
+    await ev('halt();paint()');
     await p.locator('.paper').dblclick({position:{x:3,y:3}});
     await p.waitForTimeout(350);
-    assert(await ev('!phase && !wordDialog.open && !pendingTap'));
+    assert(await ev('!phase && !wordDialog.open && !pdfPress'));
     assert.equal(await ev("getComputedStyle(q('.paper')).transform"),'none');
     const swipe = async dx => {
       const box = await p.locator('.paper').boundingBox();
@@ -299,15 +301,39 @@ async function run() {
     await wait('P===1 && !!q(".word-hit")');
     await p.waitForTimeout(350);
     assert(await ev('!source && !wordDialog.open'));
-    await very.tap();
-    await very.tap();
-    await wait('wordDialog.open');
-    await click('关闭词卡');
+    for (const [width,height] of [[1024,768],[768,1024],[1180,820],[820,1180]]) {
+      await p.setViewportSize({width,height});
+      await wait('Math.abs(q("#study").clientHeight-innerHeight)<1');
+      await ev('window.zoomChecks=[];');
+      await p.evaluate(() => {
+        document.addEventListener('touchend', e => {
+          if (e.target.closest('.paperbox')) window.zoomChecks.push(e.defaultPrevented);
+        }, {once:true});
+      });
+      await very.tap();
+      await very.tap();
+      await p.waitForTimeout(400);
+      assert(await ev('!wordDialog.open && !!source'));
+      await ev('halt();paint()');
+      const target = await very.boundingBox();
+      const touch = await p.context().newCDPSession(p);
+      const finger = {x:target.x+target.width/2,y:target.y+target.height/2};
+      await touch.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[finger]});
+      await touch.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{...finger,x:finger.x+9}]});
+      await wait('wordDialog.open');
+      await touch.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await touch.detach();
+      assert.deepEqual(await ev('window.zoomChecks'),[true]);
+      assert.deepEqual(await ev('[visualViewport.scale,innerWidth,wordDialog.open]'),[1,width,true]);
+      await click('关闭词卡');
+      assert.equal(await ev('visualViewport.scale'),1);
+    }
+    console.log('mobile viewport double-tap OK');
     assert(await ev('!source && !phase'));
     await firstWord.tap();
     await very.tap();
     await wait('!!source && !source.whole && !!q(".lit") && !wordDialog.open');
-    await very.dblclick();
+    await very.click({delay:600});
     assert.equal(await p.textContent('#gloss'), '非常');
     assert.match(await p.textContent('.word-gloss small'), /副词/);
     assert.equal(await p.textContent('.word-card mark'), 'very');

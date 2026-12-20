@@ -1,7 +1,11 @@
-let locked=false,pendingTap,wake,lastBreak=Date.now(),highlightIndex=-1
-function cancelPdfTap(){
- clearTimeout(pendingTap?.timer)
- pendingTap=null
+let locked=false,pdfPress,wake,lastBreak=Date.now(),highlightIndex=-1
+function cancelPdfPress(){
+ clearTimeout(pdfPress?.timer)
+ pdfPress=null
+}
+// PDF input uses pointer events. Cancel WebKit's separate native zoom gestures.
+function preventPdfZoom(event) {
+ if (event.cancelable) event.preventDefault()
 }
 function attachPage(box){
  const rows=lines[page()]
@@ -18,35 +22,40 @@ function attachPage(box){
  highlightIndex=-1
  syncHighlight()
  const frame=box.parentElement
- let first
+ for (const type of ['touchend','gesturestart','gesturechange','dblclick']) {
+  frame.addEventListener(type,preventPdfZoom,{capture:true,passive:false})
+ }
  frame.oncontextmenu=frame.onselectstart=frame.ondragstart=e=>e.preventDefault()
  frame.onpointerdown=e=>{
   if(e.button!==0)return
   e.preventDefault()
-  if(!e.isPrimary || first){
-   first=null
-   cancelPdfTap()
+  if(!e.isPrimary || pdfPress){
+   cancelPdfPress()
    return
   }
   frame.setPointerCapture(e.pointerId)
   const {line,word}=e.target.dataset
-  first={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,line,word}
-  if(pendingTap){
-   first.double=word!=null && pendingTap.line===line && pendingTap.word===word &&
-    pendingTap.page===page() && pendingTap.serial===serial
-   cancelPdfTap()
-  }
+  const press=pdfPress={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,line}
+  if(word!=null)press.timer=setTimeout(()=>{
+   cancelPdfPress()
+   if(frame.isConnected && !wordDialog.open && !dlg.open)
+    wordPanel(sentenceKey(B,E,P,+line),+word)
+  },450)
  }
  frame.onpointercancel=frame.onlostpointercapture=e=>{
-  if(first?.id===e.pointerId)first=null
+  if(pdfPress?.id===e.pointerId)cancelPdfPress()
  }
  frame.onpointermove=e=>{
-  if(first?.id===e.pointerId && Math.hypot(e.clientX-first.x,e.clientY-first.y)>14)first.moved=true
+  if(pdfPress?.id!==e.pointerId)return
+  if(Math.hypot(e.clientX-pdfPress.x,e.clientY-pdfPress.y)>14){
+   clearTimeout(pdfPress.timer)
+   pdfPress.moved=true
+  }
  }
  frame.onpointerup=e=>{
-  if(first?.id!==e.pointerId)return
-  const tap=first
-  first=null
+  if(pdfPress?.id!==e.pointerId)return
+  const tap=pdfPress
+  cancelPdfPress()
   const direction=ShelfCore.swipeDirection(tap.x,tap.y,e.clientX,e.clientY)
   if(direction){
    if(P+direction>=0 && P+direction<eps[B][E].length)move(direction)
@@ -54,21 +63,9 @@ function attachPage(box){
   }
   if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
      e.timeStamp-tap.time>450 || tap.line==null)return
-  if(tap.double){
-   wordPanel(sentenceKey(B,E,P,+tap.line),+tap.word)
-   return
-  }
-  const play=()=>{
-   I=+tap.line
-   remember()
-   demo()
-  }
-  if(tap.word==null)return play()
-  pendingTap={...tap,page:page(),serial,timer:setTimeout(()=>{
-   const next=pendingTap
-   pendingTap=null
-   if(view==='read' && !dlg.open && !wordDialog.open && next.page===page() && next.serial===serial)play()
-  },300)}
+  I=+tap.line
+  remember()
+  demo()
  }
 }
 function point(i){halt();I=i;remember();if(seg())start();else demo()}
@@ -93,7 +90,7 @@ function fitReader() {
  })
 }
 readerOrientation.addEventListener('change', () => {
- cancelPdfTap()
+ cancelPdfPress()
  fitReader()
 })
 window.addEventListener('resize', fitReader)
