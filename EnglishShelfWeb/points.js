@@ -1,13 +1,9 @@
-let zoom=1,panX=0,panY=0,lastPaper,locked=false,tapDelay,wake,lastBreak=Date.now(),highlightIndex=-1
-function positionPaper(box){
- const frame=box.parentElement
- const x=Math.max(0,(box.offsetWidth*zoom-frame.clientWidth)/2),y=Math.max(0,(box.offsetHeight*zoom-frame.clientHeight)/2)
- panX=Math.max(-x,Math.min(x,panX));panY=Math.max(-y,Math.min(y,panY))
- box.style.transform=`translate(${panX}px,${panY}px) scale(${zoom})`
+let locked=false,pendingTap,wake,lastBreak=Date.now(),highlightIndex=-1
+function cancelPdfTap(){
+ clearTimeout(pendingTap?.timer)
+ pendingTap=null
 }
 function attachPage(box){
- if(lastPaper!==canvas){lastPaper=canvas;zoom=1;panX=panY=0}
- clearTimeout(tapDelay);tapDelay=null
  const rows=lines[page()]
  function region(r,i,w){
  const el=document.createElement('span')
@@ -19,51 +15,60 @@ function attachPage(box){
  box.append(el)
  }
  rows.forEach((r,i)=>{r.regions?.forEach(rect=>region(rect,i));r.words?.forEach((w,j)=>region(w.rect,i,j))})
- positionPaper(box);highlightIndex=-1;syncHighlight()
- const points=new Map()
- let first,hold,moved=false,distance=0,scale,ignore=false
- box.oncontextmenu=e=>e.preventDefault()
- box.onpointerdown=e=>{
- e.preventDefault()
- box.setPointerCapture(e.pointerId)
- points.set(e.pointerId,e)
- clearTimeout(hold)
- if(points.size==2){
- moved=true;ignore=true;clearTimeout(tapDelay);tapDelay=null
- const [a,z]=points.values();distance=Math.hypot(a.clientX-z.clientX,a.clientY-z.clientY)||1;scale=zoom;return
+ highlightIndex=-1
+ syncHighlight()
+ const frame=box.parentElement
+ let first
+ frame.oncontextmenu=frame.onselectstart=frame.ondragstart=e=>e.preventDefault()
+ frame.onpointerdown=e=>{
+  if(e.button!==0)return
+  e.preventDefault()
+  if(!e.isPrimary || first){
+   first=null
+   cancelPdfTap()
+   return
+  }
+  frame.setPointerCapture(e.pointerId)
+  const {line,word}=e.target.dataset
+  first={id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,line,word}
+  if(pendingTap){
+   first.double=word!=null && pendingTap.line===line && pendingTap.word===word &&
+    pendingTap.page===page() && pendingTap.serial===serial
+   cancelPdfTap()
+  }
  }
- first=e;moved=false;ignore=false
- if(e.target.dataset.line!=null)hold=setTimeout(()=>{
- if(!box.isConnected)return
- ignore=true;const {line,word}=e.target.dataset
- if(word!=null)wordPanel(sentenceKey(B,E,P,+line),+word)
- else sentenceMenu(+line)
- },480)
+ frame.onpointercancel=frame.onlostpointercapture=e=>{
+  if(first?.id===e.pointerId)first=null
  }
- box.onpointermove=e=>{
- if(!points.has(e.pointerId))return
- const prior=points.get(e.pointerId);points.set(e.pointerId,e)
- if(points.size==2){const [a,z]=points.values();zoom=Math.min(4,Math.max(1,scale*Math.hypot(a.clientX-z.clientX,a.clientY-z.clientY)/distance));positionPaper(box);return}
- if(Math.hypot(first.clientX-e.clientX,first.clientY-e.clientY)>8){clearTimeout(hold);moved=true}
- if(moved&&zoom>1&&!ignore){panX+=e.clientX-prior.clientX;panY+=e.clientY-prior.clientY;positionPaper(box)}
+ frame.onpointermove=e=>{
+  if(first?.id===e.pointerId && Math.hypot(e.clientX-first.x,e.clientY-first.y)>14)first.moved=true
  }
- box.onpointercancel=()=>{clearTimeout(hold);points.clear();ignore=true}
- box.onpointerup=e=>{
- clearTimeout(hold);points.delete(e.pointerId)
- if(ignore)return
- if(moved){
- const dx=e.clientX-first.clientX
- if(zoom===1&&Math.abs(dx)>60&&Math.abs(dx)>Math.abs(e.clientY-first.clientY))move(dx<0?1:-1)
- return
- }
- if(tapDelay){
- clearTimeout(tapDelay);tapDelay=null;tapDelay=null
- const rect=box.getBoundingClientRect()
- zoom=zoom>1?1:2;panX=rect.left+rect.width/2-e.clientX;panY=rect.top+rect.height/2-e.clientY
- positionPaper(box);return
- }
- const line=first.target.dataset.line
- tapDelay=setTimeout(()=>{tapDelay=null;if(!box.isConnected)return;if(line==null)toggle();else point(+line)},250)
+ frame.onpointerup=e=>{
+  if(first?.id!==e.pointerId)return
+  const tap=first
+  first=null
+  const direction=ShelfCore.swipeDirection(tap.x,tap.y,e.clientX,e.clientY)
+  if(direction){
+   if(P+direction>=0 && P+direction<eps[B][E].length)move(direction)
+   return
+  }
+  if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
+     e.timeStamp-tap.time>450 || tap.line==null)return
+  if(tap.double){
+   wordPanel(sentenceKey(B,E,P,+tap.line),+tap.word)
+   return
+  }
+  const play=()=>{
+   I=+tap.line
+   remember()
+   demo()
+  }
+  if(tap.word==null)return play()
+  pendingTap={...tap,page:page(),serial,timer:setTimeout(()=>{
+   const next=pendingTap
+   pendingTap=null
+   if(view==='read' && !dlg.open && !wordDialog.open && next.page===page() && next.serial===serial)play()
+  },300)}
  }
 }
 function point(i){halt();I=i;remember();if(seg())start();else demo()}
@@ -75,13 +80,6 @@ function syncHighlight(){
  if(n===highlightIndex)return
  highlightIndex=n
  document.querySelectorAll('.region').forEach(el=>el.classList.toggle('lit',+el.dataset.line===n))
- const target=q('.region.lit')
- if(zoom>1&&target){
- const frame=q('.paperbox').getBoundingClientRect(),r=target.getBoundingClientRect()
- if(r.top<frame.top||r.bottom>frame.bottom||r.left<frame.left||r.right>frame.right){
- panY+=frame.top+frame.height/2-r.top-r.height/2;panX+=frame.left+frame.width/2-r.left-r.width/2;positionPaper(q('.paper'))
- }
- }
 }
 setInterval(syncHighlight,75)
 const readerOrientation = matchMedia('(orientation: landscape)')
@@ -92,15 +90,10 @@ function fitReader() {
   const viewport = window.visualViewport
   if (viewport && viewport.scale !== 1) return
   document.documentElement.style.setProperty('--reader-height', (viewport?.height || innerHeight) + 'px')
-  const paper = q('.paper')
-  if (paper) positionPaper(paper)
  })
 }
 readerOrientation.addEventListener('change', () => {
- clearTimeout(tapDelay)
- tapDelay = null
- zoom = 1
- panX = panY = 0
+ cancelPdfTap()
  fitReader()
 })
 window.addEventListener('resize', fitReader)

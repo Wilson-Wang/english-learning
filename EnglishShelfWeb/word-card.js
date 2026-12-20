@@ -58,17 +58,20 @@ function closeWord(restore=true) {
   else status('已暂停');
 }
 wordDialog.oncancel = e => { e.preventDefault(); closeWord(); };
+// The tap that opens the dialog can also send a click to its backdrop.
+let backdropDown = false;
+wordDialog.onpointerdown = e => { backdropDown = e.target === wordDialog; };
+wordDialog.onpointercancel = () => { backdropDown = false; };
 wordDialog.onclick = e => {
-  if (e.target !== wordDialog) return;
+  const outside = backdropDown && e.target === wordDialog;
+  backdropDown = false;
+  if (!outside) return;
   const inside = el => {
     const r = el.getBoundingClientRect();
     return e.clientX>=r.left && e.clientX<=r.right && e.clientY>=r.top && e.clientY<=r.bottom;
   };
   if (inside(wordDialog)) return;
-  const next = !dlg.open && q('.paperbox') && inside(q('.paperbox')) &&
-    [...document.querySelectorAll('.word-hit')].find(inside);
-  if (next) wordPanel(sentenceKey(B,E,P,+next.dataset.line),+next.dataset.word);
-  else closeWord();
+  closeWord();
 };
 
 function renderWord() {

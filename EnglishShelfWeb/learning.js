@@ -120,7 +120,7 @@ function wordRows(){
  const r=item(k),idx=tokens(k).findIndex((_,i)=>wordKey(k,i)[0]===w)
  if(idx<0||!(v.text+v.meaning+titles[r.a]).toLowerCase().includes(wordFilter))return ''
  return go(h(v.text)+' · '+h(v.meaning),`wordPanel('${k}',${idx})`,learn.schedule[w]?.mastered?'已掌握':titles[r.a])
- }).join('')||label('长按教材中的词，或在句子目录中选词收藏'))
+ }).join('')||label('双击教材中的词，或在句子目录中选词收藏'))
 }
 function resetEpisode(a){sheet('重置阅读位置',card(names[a].map((n,e)=>go(n,`clearProgress(${a},${e})`)).join('')))}
 async function clearProgress(a,e){

@@ -139,7 +139,7 @@ function nav(n) {
 }
 function route(v) {
   flushTime();halt();
-  if (v != 'read'){releasePDF();lastPaper=null;locked=false}
+  if (v != 'read'){releasePDF();locked=false}
   if (dlg.open) {
     dlg.close();
     document.body.append(q('#toast'));

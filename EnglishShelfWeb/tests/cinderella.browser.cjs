@@ -69,14 +69,10 @@ async function run() {
     await p.waitForSelector('canvas');
     const initial = await ev('[E,P,I,mode]');
     for (const [width, height] of [[768,1024],[1024,768],[820,1180],[1180,820],[1024,768]]) {
-      if (width > height !== (p.viewportSize().width > p.viewportSize().height)) {
-        await p.locator('.paper').dblclick();
-        assert.equal(await ev('zoom'), 2);
-      }
       await p.setViewportSize({width,height});
       await p.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)))));
       assert.deepEqual(await ev('[E,P,I,mode]'), initial);
-      assert.equal(await ev('zoom'), 1, 'Rotation should restore the full page');
+      assert.equal(await ev("getComputedStyle(q('.paper')).transform"), 'none');
       assert(await p.evaluate(() => {
         const screen = q('#study').getBoundingClientRect();
         const frame = q('.paperbox').getBoundingClientRect();
@@ -282,13 +278,36 @@ async function run() {
 
     await ev('mode=0;P=1;I=0;paint()');
     await p.waitForSelector('.word-hit');
-    await p.locator('.word-hit').first().dblclick();
-    assert.equal(await ev('zoom'), 2);
-    await p.locator('.paper').dblclick();
-    assert.equal(await ev('zoom'), 1);
-    await p.locator('.word-hit').first().tap();
-    await wait('!!source && !!q(".lit")');
-    await p.locator('.word-hit').nth(7).click({ delay: 600 });
+    const firstWord = p.locator('.word-hit').first();
+    const very = p.locator('.word-hit').nth(7);
+    await very.click({delay:600});
+    await p.locator('.paper').dblclick({position:{x:3,y:3}});
+    await p.waitForTimeout(350);
+    assert(await ev('!phase && !wordDialog.open && !pendingTap'));
+    assert.equal(await ev("getComputedStyle(q('.paper')).transform"),'none');
+    const swipe = async dx => {
+      const box = await p.locator('.paper').boundingBox();
+      await p.mouse.move(box.x+box.width/2,box.y+box.height/2);
+      await p.mouse.down();
+      await p.mouse.move(box.x+box.width/2+dx,box.y+box.height/2,{steps:5});
+      await p.mouse.up();
+    };
+    await firstWord.tap();
+    await swipe(-140);
+    await wait('P===2 && !!q(".word-hit")');
+    await swipe(140);
+    await wait('P===1 && !!q(".word-hit")');
+    await p.waitForTimeout(350);
+    assert(await ev('!source && !wordDialog.open'));
+    await very.tap();
+    await very.tap();
+    await wait('wordDialog.open');
+    await click('关闭词卡');
+    assert(await ev('!source && !phase'));
+    await firstWord.tap();
+    await very.tap();
+    await wait('!!source && !source.whole && !!q(".lit") && !wordDialog.open');
+    await very.dblclick();
     assert.equal(await p.textContent('#gloss'), '非常');
     assert.match(await p.textContent('.word-gloss small'), /副词/);
     assert.equal(await p.textContent('.word-card mark'), 'very');
