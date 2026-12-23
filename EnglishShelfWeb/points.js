@@ -58,7 +58,7 @@ function attachPage(box){
   cancelPdfPress()
   const direction=ShelfCore.swipeDirection(tap.x,tap.y,e.clientX,e.clientY)
   if(direction){
-   if(P+direction>=0 && P+direction<eps[B][E].length)move(direction)
+   if(P+direction>=0)move(direction)
    return
   }
   if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
@@ -108,7 +108,7 @@ function sentenceMenu(i){
 }
 function directory(){
  const rows=lines[page()]
- sheet('页面与句子',row(b('上一页',P?'closeSheet();move(-1,false)':''),`<input type="number" min="1" max="${eps[B][E].length}" id="jump" inputmode="numeric" value="${P+1}">`,b('跳转',"jumpPage()",'primary'),b('下一页',P+1<eps[B][E].length?'closeSheet();move(1,false)':''))+
+ sheet('页面与句子',row(b('上一页',P?'closeSheet();move(-1,false)':''),`<input type="number" min="1" max="${eps[B][E].length}" id="jump" inputmode="numeric" value="${P+1}">`,b('跳转',"jumpPage()",'primary'),b('下一页',canPageForward()?'closeSheet();move(1,false)':''))+
  label('点文字听原音，点「选词」收藏生词')+card(rows.map((r,i)=>`<div class="cell ${i===I?'selected':''}">${b(h(r.text),`closeSheet();point(${i})`,'fill')}${b('选词',`sentenceMenu(${i})`,'teal')}</div>`).join('')||label('本页没有对应音频')))
 }
 function jumpPage(){const n=+q('#jump').value;if(!Number.isInteger(n)||n<1||n>eps[B][E].length)return toast('请填写有效页码');closeSheet();move(n-1-P,false)}

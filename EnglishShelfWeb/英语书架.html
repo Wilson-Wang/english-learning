@@ -2099,10 +2099,20 @@ function step(d, auto = false) {
   }
   if (auto) start();
 }
+function canPageForward() {
+  return P + 1 < eps[B][E].length || E + 1 < eps[B].length;
+}
 function move(d, auto = !!phase && !paused && effective() != 0) {
+  if (d === 1 && !reviewing() && !canPageForward()) return;
   halt();
   if (reviewing()) return step(d, auto);
-  P = Math.max(0, Math.min(eps[B][E].length - 1, P + d));
+  if (d === 1 && P + 1 === eps[B][E].length) {
+    E++;
+    P = 0;
+    if (sleepAt === -1) sleepAt = 0;
+  } else {
+    P = Math.max(0, Math.min(eps[B][E].length - 1, P + d));
+  }
   I = 0;
   remember();
   paint();
@@ -2235,7 +2245,7 @@ function study() {
     : m == 4
       ? `<div class="deck stack">${cover(B, 'med')}<h2>${names[B][E]}</h2>${sub(titles[B] + ' · 第 ' + (E + 1) + ' 集')}<progress id="audioProgress" max="1" value="0"></progress>${phase || '纯听模式'}${b('返回图文', 'audioPosition=currentPosition();selectMode(C.previousMode||0)', 'soft', 'book')}${b(sleepAt > 0 ? Math.ceil((sleepAt - Date.now()) / 60000) + ' 分钟' : sleepAt ? '本集结束' : '定时', 'sleepMenu()', 'soft', 'clock')}</div>`
       : `<div class="paperbox"><article class="paper">正在打开教材…</article></div>${coach()}`;
-  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || P < n - 1 ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
+  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || canPageForward() ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
 }
 setInterval(() => {
   let p = q('#audioProgress');
@@ -2248,7 +2258,7 @@ document.addEventListener('keydown', (event) => {
     toggle();
   }
   if (event.key === 'ArrowLeft' && (reviewing() ? at : P)) move(-1);
-  if (event.key === 'ArrowRight' && (reviewing() || P + 1 < eps[B][E].length)) move(1);
+  if (event.key === 'ArrowRight') move(1);
   if (event.key === 'Escape') back();
 });
 function write(k, data) {
@@ -2839,7 +2849,7 @@ function attachPage(box){
   cancelPdfPress()
   const direction=ShelfCore.swipeDirection(tap.x,tap.y,e.clientX,e.clientY)
   if(direction){
-   if(P+direction>=0 && P+direction<eps[B][E].length)move(direction)
+   if(P+direction>=0)move(direction)
    return
   }
   if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
@@ -2889,7 +2899,7 @@ function sentenceMenu(i){
 }
 function directory(){
  const rows=lines[page()]
- sheet('页面与句子',row(b('上一页',P?'closeSheet();move(-1,false)':''),`<input type="number" min="1" max="${eps[B][E].length}" id="jump" inputmode="numeric" value="${P+1}">`,b('跳转',"jumpPage()",'primary'),b('下一页',P+1<eps[B][E].length?'closeSheet();move(1,false)':''))+
+ sheet('页面与句子',row(b('上一页',P?'closeSheet();move(-1,false)':''),`<input type="number" min="1" max="${eps[B][E].length}" id="jump" inputmode="numeric" value="${P+1}">`,b('跳转',"jumpPage()",'primary'),b('下一页',canPageForward()?'closeSheet();move(1,false)':''))+
  label('点文字听原音，点「选词」收藏生词')+card(rows.map((r,i)=>`<div class="cell ${i===I?'selected':''}">${b(h(r.text),`closeSheet();point(${i})`,'fill')}${b('选词',`sentenceMenu(${i})`,'teal')}</div>`).join('')||label('本页没有对应音频')))
 }
 function jumpPage(){const n=+q('#jump').value;if(!Number.isInteger(n)||n<1||n>eps[B][E].length)return toast('请填写有效页码');closeSheet();move(n-1-P,false)}
@@ -3078,7 +3088,7 @@ async function restoreAll(file){
  }catch(e){panel.textContent='恢复失败 · '+e.message}
 }
 </script><script>
-const BUILD = 'fa4d0ebbf001';
+const BUILD = 'ffd1b0f5a915';
 const sw = location.protocol !== 'file:' && window.isSecureContext && navigator.serviceWorker;
 let pendingBuild, registration, checking = false;
 

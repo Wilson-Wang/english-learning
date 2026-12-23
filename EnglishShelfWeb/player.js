@@ -344,10 +344,20 @@ function step(d, auto = false) {
   }
   if (auto) start();
 }
+function canPageForward() {
+  return P + 1 < eps[B][E].length || E + 1 < eps[B].length;
+}
 function move(d, auto = !!phase && !paused && effective() != 0) {
+  if (d === 1 && !reviewing() && !canPageForward()) return;
   halt();
   if (reviewing()) return step(d, auto);
-  P = Math.max(0, Math.min(eps[B][E].length - 1, P + d));
+  if (d === 1 && P + 1 === eps[B][E].length) {
+    E++;
+    P = 0;
+    if (sleepAt === -1) sleepAt = 0;
+  } else {
+    P = Math.max(0, Math.min(eps[B][E].length - 1, P + d));
+  }
   I = 0;
   remember();
   paint();
@@ -480,7 +490,7 @@ function study() {
     : m == 4
       ? `<div class="deck stack">${cover(B, 'med')}<h2>${names[B][E]}</h2>${sub(titles[B] + ' · 第 ' + (E + 1) + ' 集')}<progress id="audioProgress" max="1" value="0"></progress>${phase || '纯听模式'}${b('返回图文', 'audioPosition=currentPosition();selectMode(C.previousMode||0)', 'soft', 'book')}${b(sleepAt > 0 ? Math.ceil((sleepAt - Date.now()) / 60000) + ' 分钟' : sleepAt ? '本集结束' : '定时', 'sleepMenu()', 'soft', 'clock')}</div>`
       : `<div class="paperbox"><article class="paper">正在打开教材…</article></div>${coach()}`;
-  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || P < n - 1 ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
+  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || canPageForward() ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
 }
 setInterval(() => {
   let p = q('#audioProgress');
@@ -493,7 +503,7 @@ document.addEventListener('keydown', (event) => {
     toggle();
   }
   if (event.key === 'ArrowLeft' && (reviewing() ? at : P)) move(-1);
-  if (event.key === 'ArrowRight' && (reviewing() || P + 1 < eps[B][E].length)) move(1);
+  if (event.key === 'ArrowRight') move(1);
   if (event.key === 'Escape') back();
 });
 function write(k, data) {
