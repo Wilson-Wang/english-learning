@@ -1,8 +1,14 @@
 let lastPrefs='',learn={words:{},schedule:{},events:{},session:null,settingsTime:0},period=7,revealed=false,wordFilter='',lastAction=Date.now(),lastTick=Date.now(),pendingSeconds=0,timeKind='',timeKey=''
 const packPrefs=()=>({goal:S.goal,cfg:C,mode:S.mode,fav:S.fav,done:S.done,sort:S.sort,playback:S.playback})
+const byItem=new Map()
+function indexEvent(e){
+ if(!byItem.has(e.k))byItem.set(e.k,[])
+ byItem.get(e.k).push(e)
+}
 async function loadLearning(){
  lastPrefs=JSON.stringify(packPrefs());const stored=await ShelfStorage.request(db.transaction('learning').objectStore('learning').get('state'))
- if(stored){learn=stored;learn.events=Object.fromEntries((await ShelfStorage.request(db.transaction('events').objectStore('events').getAll())).map(({uuid,...v})=>[uuid,v]));S=learn.prefs;C=S.cfg;mode=S.mode;delete learn.prefs;lastPrefs=JSON.stringify(packPrefs())}
+ if(stored){learn=stored;tapBaseline=undefined;learn.events=Object.fromEntries((await ShelfStorage.request(db.transaction('events').objectStore('events').getAll())).sort((a,b)=>(a.time||0)-(b.time||0)||(a.order||0)-(b.order||0)).map(({uuid,...v})=>[uuid,v]));S=learn.prefs;C=S.cfg;mode=S.mode;delete learn.prefs;lastPrefs=JSON.stringify(packPrefs())}
+ byItem.clear();Object.values(learn.events).forEach(indexEvent)
 }
 function save(){
  if(JSON.stringify(packPrefs())!==lastPrefs){learn.settingsTime=Date.now();lastPrefs=JSON.stringify(packPrefs())}
@@ -14,15 +20,16 @@ function day(n=0,now=new Date()){
  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n)
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 }
-function eventLog(type,k,value=1,grade){
+function eventLog(type,k,value=1,grade,details={}){
  const eventId=crypto.randomUUID()
- learn.events[eventId]={date:day(),type,k,value,grade}
+ learn.events[eventId]={date:day(),time:Date.now(),order:byItem.get(k)?.length||0,type,k,value,grade,...details}
+ indexEvent(learn.events[eventId])
  const tx=db.transaction('events','readwrite')
  tx.objectStore('events').put({uuid:eventId,...learn.events[eventId]})
  tx.onabort=()=>notify('统计保存失败，请检查可用空间')
  return eventId
 }
-function undoEvent(uuid){delete learn.events[uuid];db.transaction('events','readwrite').objectStore('events').delete(uuid)}
+function undoEvent(uuid){const e=learn.events[uuid];byItem.set(e.k,byItem.get(e.k).filter(x=>x!==e));delete learn.events[uuid];db.transaction('events','readwrite').objectStore('events').delete(uuid)}
 function flushTime(){
  if(pendingSeconds>=.1)eventLog(timeKind,timeKey,Math.round(pendingSeconds*10)/10)
  pendingSeconds=0
@@ -92,7 +99,7 @@ function reviewInsights(failures){
  const words=Object.keys(learn.words).filter(ref),sentences=S.fav.filter(ref)
  const mastered=k=>done(k)||learn.schedule[k]?.mastered
  const pending=[...words,...sentences].filter(k=>!mastered(k))
- const weak=pending.filter(k=>failures.get(k)>=2).sort((a,b)=>failures.get(b)-failures.get(a))
+ const weak=pending.filter(k=>failures.get(k)>=2||autoReason(k)?.score>=rules().priority).sort((a,b)=>failures.get(b)-failures.get(a))
  const group=(title,items)=>{
   const known=items.filter(mastered).length,newCount=items.filter(k=>!mastered(k)&&!learn.schedule[k]).length
   return '<div class="pad"><strong>'+title+' · '+items.length+'</strong><progress value="'+known+'" max="'+(items.length||1)+'"></progress>'+sub('未复习 '+newCount+' · 巩固中 '+(items.length-known-newCount)+' · 已掌握 '+known)+'</div>'
@@ -104,10 +111,10 @@ function reviewInsights(failures){
  weakBatch=weak.slice(0,5)
  const left=activeBatch().length
  const action=!left&&weak.length?b('专项复习 · '+Math.min(5,weak.length)+' 条','batch(weakBatch.slice())','primary'):''
- const list=weak.slice(0,5).map(k=>bar(k.startsWith('w:')?h(learn.words[k].text):item(k).text,sub(failures.get(k)+' 次'),'cell')).join('')
+ const list=weak.slice(0,5).map(k=>bar(k.startsWith('w:')?h(learn.words[k].text):item(k).text,sub(failures.get(k)?failures.get(k)+' 次':'重点'),'cell')).join('')
  return {weak,html:label('当前掌握情况 · 可用教材')+'<div class="study-grid">'+card(group('生词',words))+card(group('收藏句子',sentences))+'</div>'+
  label('未来 7 天到期 · 按当前计划，不含今天和逾期')+card('<div class="forecast">'+forecast+'</div>')+
- label('薄弱内容 · 近 30 天至少两次选择「再练练」')+card(bar(sub(weak.length?'共 '+weak.length+' 条，优先练习次数最多的前 5 条'+(left?'，请先完成本轮':''):'暂无重复难点，仅统计已记录评分的复习。'),weak.length?action:'','pad')+list)}
+ label('薄弱内容 · 重点收藏或近 30 天至少两次「再练练」')+card(bar(sub(weak.length?'共 '+weak.length+' 条，优先练习次数最多的前 5 条'+(left?'，请先完成本轮':''):'暂无重复难点，仅统计已记录评分的复习。'),weak.length?action:'','pad')+list)}
 }
 function stats(){
  const s=studySummary(Object.values(learn.events),period)
@@ -154,16 +161,16 @@ function stats(){
   return '<div class="pad">'+bar(t,b(n+' / '+eps[a].length+' 集',`openSeries(${a})`,'teal','next'))+`<progress max="${eps[a].length||1}" value="${n}"></progress></div>`
  }).join('')||go('导入教材',"route('home')"))+label('静读按前台最近 60 秒操作估算。跟读轮数只记录流程完成情况。')+'</div>'+nav(2)
 }
-const intervals=[1,3,7,14,30]
-function gradePlan(prev={},grade,today=day()){
+const intervals=[1,3,7,14,30,60]
+function gradePlan(prev={},grade,today=day(),steps=intervals){
  const d=new Date(today+'T12:00:00'),stage=prev.stage||0
  if(!grade)return {stage:Math.max(0,stage-(prev.failed===today?0:1)),due:day(1,d),failed:today}
- if(grade==1||prev.failed===today)return {...prev,due:day(1,d)}
+ if(grade==1||prev.failed===today)return {...prev,stage,mastered:false,due:day(1,d)}
  if(prev.last===today)return prev
- return {stage:Math.min(intervals.length,stage+1),due:day(intervals[stage]||30,d),last:today,mastered:stage>=intervals.length}
+ return {stage:Math.min(steps.length,stage+1),due:day(steps[stage]||steps.at(-1),d),last:today,mastered:stage>=steps.length}
 }
 function examples(w){return learn.words[w].refs.filter(k=>item(k))}
-function ref(k){return k.startsWith('w:')?learn.words[k]&&examples(k)[0]:fav(k)&&item(k)&&k}
+function ref(k){return k.startsWith('w:')?learn.words[k]&&reviewExample(k):fav(k)&&item(k)&&k}
 function due(){
  return [...S.fav,...Object.keys(learn.words)].filter(k=>ref(k)&&!done(k)&&!learn.schedule[k]?.mastered&&(learn.schedule[k]?.due||'')<=day()).sort((a,z)=>(learn.schedule[a]?.due||'9999').localeCompare(learn.schedule[z]?.due||'9999'))
 }
@@ -174,32 +181,37 @@ function reviewBar(){
 }
 function plan(){
  const left=activeBatch()
- if(left.length){revealed=false;route('cards');return}
+ if(left.length){reviewHint=false;revealed=false;route('cards');return}
  if(!due().length)return toast('暂无到期条目，可自由复习下方的收藏')
  sheet('想练几条？',card([...new Set([5,10,due().length].filter(n=>n<=due().length))].map(n=>go(n==due().length?'全部 · '+n+' 条':n+' 条',`batch(due().slice(0,${n}))`)).join('')))
 }
-function batch(keys){if(!keys.length)return toast('暂无可复习条目');learn.retried=[];learn.session=keys;revealed=false;save();route('cards')}
+function batch(keys){if(!keys.length)return toast('暂无可复习条目');learn.retried=[];learn.session=keys;reviewHint=false;revealed=false;save();route('cards')}
 function cards(){
  const [k,...rest]=activeBatch()
- const w=learn.words[k],r=item(ref(k))
- return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w?h(w.text):r.text)+'</h2>'+
- (revealed?(w?'<h3>'+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub('先想一想，再听原音')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
+ const w=learn.words[k],r=item(ref(k)),why=autoReason(k)
+ return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w&&!revealed?cloze(r.k,w.text):w?h(w.text):r.text)+'</h2>'+(why?sub(h(why.reasons.join(' · '))):'')+
+ (revealed?(w?'<h3>'+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub(w?'回想空缺的词语，再听原音':'试着读一遍，再听原音')+b('听提示',`reviewHint=true;preview('${r.k}')`,'soft')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
 }
 function rateCard(g){
  halt()
  const prev=activeBatch(),[k,...rest]=prev,old=learn.schedule[k],retried=learn.retried||[],events=[]
+ const hinted=reviewHint,wasDone=done(k);reviewHint=false
+ if(hinted&&g===2)g=1
+ if(g<0)events.push(eventLog('skip',k))
  if(g>=0){
- const schedule=learn.schedule[k]={...gradePlan(old,g),time:Date.now()}
+ const steps=personalSteps()
+ const schedule=learn.schedule[k]={...gradePlan(old,g,day(),steps),time:Date.now(),reviewed:day()}
+ if(!schedule.mastered&&wasDone)S.done=S.done.filter(x=>x!==k)
  if(schedule.mastered){if(fav(k)&&!done(k))S.done.push(k);events.push(eventLog('master',k))}
- if(!g&&rest.length&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
- events.push(eventLog('review',k,1,g))
+ if(!g&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
+ events.push(eventLog('review',k,1,g,{ref:ref(k),hinted,planned:old?.due,previous:old?.reviewed,next:schedule.due,stage:schedule.stage,steps,config:rules()}))
  }
  learn.session=rest;revealed=false;save()
  if(rest.length)paint();else route('list')
  toast((rest.length?'已记录':'本轮结束')+'　撤销')
  const t=q('#toast');t.style.pointerEvents='auto';t.onclick=()=>{
  halt();if(old)learn.schedule[k]=old;else delete learn.schedule[k]
- S.done=S.done.filter(x=>x!==k);learn.session=prev;learn.retried=retried;for(const e of events)undoEvent(e);save();revealed=false;route('cards');toast('已撤销')}
+ S.done=S.done.filter(x=>x!==k);if(wasDone)S.done.push(k);learn.session=prev;learn.retried=retried;for(const e of events)undoEvent(e);save();revealed=false;route('cards');toast('已撤销')}
 }
 function tokens(k){
  const r=item(k)

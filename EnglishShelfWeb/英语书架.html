@@ -1184,7 +1184,7 @@ async function displayPDF() {
     await renderJob.promise;
     if (ticket !== drawId) return;
     canvas = target;
-    show();
+    show();discoveryPage();
   } catch (err) {
     if (ticket !== drawId) return;
     releasePDF();
@@ -1395,6 +1395,7 @@ function home() {
   return (
     top +
     '<div class="body">' +
+    shelfReminder()+
     (S.last
       ? `<div class="hero">${cover(a, 'hero-cover')}<article><b>继续阅读</b><h2>${names[a][e]}</h2><div class="sub">${titles[a]} · 第 ${e + 1} 集</div><div style="max-width:230px"> <progress value="${p + 1}" max="${eps[a][e].length}"></progress>${sub(`第 ${p + 1} / ${eps[a][e].length} 页　·　第 ${i + 1} 句`)}</div>${b('继续阅读', 'resumeBook()', 'primary', 'play')}</article></div>`
       : '') +
@@ -1549,14 +1550,15 @@ function star(k) {
 }
 function mark(k) {
   if (phase == '录音中') return toast('请先结束录音');
-  const previousDone=done(k);if (fav(k)) {
+  const previousDone=done(k),previous=learn.schedule[k];let removed;if (fav(k)) {
+    removed=eventLog('dismiss',k);delete learn.schedule[k]
     S.fav = S.fav.filter((x) => x != k);
     S.done = S.done.filter((x) => x != k);
   } else {S.fav.unshift(k);eventLog('favorite',k)}
   save();
   paint();
   if(fav(k))toast('已收藏')
-  else undoMessage('已取消收藏',()=>{S.fav.unshift(k);if(previousDone)S.done.push(k);save();paint()})
+  else undoMessage('已取消收藏',()=>{undoEvent(removed);if(previous)learn.schedule[k]=previous;S.fav.unshift(k);if(previousDone)S.done.push(k);save();paint()})
 }
 function renderList() {
   q('.search').value = search;
@@ -1644,7 +1646,7 @@ function prefs() {
     label('显示') +
     card(go('阅读背景与字号', 'options(5)')) +
     label('数据与存储') +
-    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.6.0')) +
+    card(go('自动收藏与复习','discoveryPanel()')+go('导出学习分析','analysisPanel()')+go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.7.0')) +
     label('学习数据仅保存在当前设备') +
     '</div>' +
     nav(3)
@@ -1918,7 +1920,7 @@ function sound(buf, start, end, speed, done, t, el,whole,begin, retry = true) {
     update();
   }
 }
-async function listen(k, mine, whole, done, el, offset = 0) {
+async function listen(k, mine, whole, done, el, offset = 0, action) {
   let t = serial,
     r = item(k);
   try {
@@ -1929,6 +1931,9 @@ async function listen(k, mine, whole, done, el, offset = 0) {
     let start = el && !mine ? r.start : bounds.start,
       end = Math.min(buf.duration, el && !mine ? r.end : bounds.end);
     if (end <= start) throw Error('时间轴超出音频');
+    if(action&&view==='read'&&!origin){
+      if(action==='tap')observe(action,k);else eventLog(action,k)
+    }
     sound(buf, start + offset, end, mine ? C.voiceRate||1 : S.playback[effective()].speed, done, t, el,whole,start);
   } catch {
     if (t == serial) fail('播放失败，请重试或检查教材音频');
@@ -1946,7 +1951,7 @@ function finish() {
 function demo(whole=false) {
   halt();
   status('正在听原音');
-  listen(id(), false, whole, finish);
+  listen(id(), false, whole, finish,null,0,whole?'pagePlay':'tap');
 }
 function waitFor(seconds, cb) {
   let end = performance.now() + seconds * 1000,
@@ -2045,6 +2050,7 @@ function run(position = 0) {
     },
     null,
     position,
+    m?'autoPlay':'pagePlay',
   );
 }
 function postRead() {
@@ -2109,7 +2115,9 @@ function step(d, auto = false) {
     at = Math.max(0, at + d);
     loadReview();
   } else {
+    const before=I;
     I = Math.max(0, Math.min(lines[page()].length - 1, I + d));
+    if(!auto&&I!==before)observe(d<0?'back':'forward',id());
     remember();
     paint();
   }
@@ -2223,7 +2231,7 @@ function coach() {
         b('取消', 'finish()'),
       )
     : waiting
-      ? row(b('重新听', 'start()', 'soft'), b('我读完了', 'skipWait()', 'primary', 'done'))
+      ? row(b('重新听', "if(seg())observe('tap',id());start()", 'soft'), b('我读完了', 'skipWait()', 'primary', 'done'))
       : phase == '准备继续'
         ? b('立即继续', 'skipWait()', 'soft')
         : seg()
@@ -2315,6 +2323,7 @@ async function erase(k) {
 async function record(auto) {
   if (!auto) halt();
   let k = id(),
+    isRetake=!!clips[k],
     t = serial,
     parts = [];
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
@@ -2348,7 +2357,8 @@ async function record(auto) {
         if (t != serial) return;
         if (buf.duration < 0.35 || !buf.getChannelData(0).some((x) => Math.abs(x) > 0.012))
           return fail('没有听清，请再录一次。原录音已保留');
-        await write(k, { blob, time: Date.now(), duration: buf.duration });eventLog('take',k);
+        await write(k, { blob, time: Date.now(), duration: buf.duration });eventLog('take',k,1,undefined,{auto,duration:buf.duration});
+        if(!auto&&isRetake)observe('retake',k);
         if (t != serial) return;
         toast('已保存最新录音');
         if (auto && C.compare) pair(nextRound);
@@ -2358,7 +2368,7 @@ async function record(auto) {
         if (t == serial) fail('保存失败，原录音已保留');
       }
     };
-    let voicedAt=0;mr.start();
+    let voicedAt=0;mr.start();if(localSpeechEnabled&&view==='read'&&!origin&&(!auto||seg()))localReader(mic,k);
     status('录音中');
     function draw() {
       let el = q('#live');
@@ -2478,9 +2488,15 @@ window.onpagehide = () => { if (wordDialog.open) closeWord(false); halt(); disca
 </script><script>
 let lastPrefs='',learn={words:{},schedule:{},events:{},session:null,settingsTime:0},period=7,revealed=false,wordFilter='',lastAction=Date.now(),lastTick=Date.now(),pendingSeconds=0,timeKind='',timeKey=''
 const packPrefs=()=>({goal:S.goal,cfg:C,mode:S.mode,fav:S.fav,done:S.done,sort:S.sort,playback:S.playback})
+const byItem=new Map()
+function indexEvent(e){
+ if(!byItem.has(e.k))byItem.set(e.k,[])
+ byItem.get(e.k).push(e)
+}
 async function loadLearning(){
  lastPrefs=JSON.stringify(packPrefs());const stored=await ShelfStorage.request(db.transaction('learning').objectStore('learning').get('state'))
- if(stored){learn=stored;learn.events=Object.fromEntries((await ShelfStorage.request(db.transaction('events').objectStore('events').getAll())).map(({uuid,...v})=>[uuid,v]));S=learn.prefs;C=S.cfg;mode=S.mode;delete learn.prefs;lastPrefs=JSON.stringify(packPrefs())}
+ if(stored){learn=stored;tapBaseline=undefined;learn.events=Object.fromEntries((await ShelfStorage.request(db.transaction('events').objectStore('events').getAll())).sort((a,b)=>(a.time||0)-(b.time||0)||(a.order||0)-(b.order||0)).map(({uuid,...v})=>[uuid,v]));S=learn.prefs;C=S.cfg;mode=S.mode;delete learn.prefs;lastPrefs=JSON.stringify(packPrefs())}
+ byItem.clear();Object.values(learn.events).forEach(indexEvent)
 }
 function save(){
  if(JSON.stringify(packPrefs())!==lastPrefs){learn.settingsTime=Date.now();lastPrefs=JSON.stringify(packPrefs())}
@@ -2492,15 +2508,16 @@ function day(n=0,now=new Date()){
  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n)
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 }
-function eventLog(type,k,value=1,grade){
+function eventLog(type,k,value=1,grade,details={}){
  const eventId=crypto.randomUUID()
- learn.events[eventId]={date:day(),type,k,value,grade}
+ learn.events[eventId]={date:day(),time:Date.now(),order:byItem.get(k)?.length||0,type,k,value,grade,...details}
+ indexEvent(learn.events[eventId])
  const tx=db.transaction('events','readwrite')
  tx.objectStore('events').put({uuid:eventId,...learn.events[eventId]})
  tx.onabort=()=>notify('统计保存失败，请检查可用空间')
  return eventId
 }
-function undoEvent(uuid){delete learn.events[uuid];db.transaction('events','readwrite').objectStore('events').delete(uuid)}
+function undoEvent(uuid){const e=learn.events[uuid];byItem.set(e.k,byItem.get(e.k).filter(x=>x!==e));delete learn.events[uuid];db.transaction('events','readwrite').objectStore('events').delete(uuid)}
 function flushTime(){
  if(pendingSeconds>=.1)eventLog(timeKind,timeKey,Math.round(pendingSeconds*10)/10)
  pendingSeconds=0
@@ -2570,7 +2587,7 @@ function reviewInsights(failures){
  const words=Object.keys(learn.words).filter(ref),sentences=S.fav.filter(ref)
  const mastered=k=>done(k)||learn.schedule[k]?.mastered
  const pending=[...words,...sentences].filter(k=>!mastered(k))
- const weak=pending.filter(k=>failures.get(k)>=2).sort((a,b)=>failures.get(b)-failures.get(a))
+ const weak=pending.filter(k=>failures.get(k)>=2||autoReason(k)?.score>=rules().priority).sort((a,b)=>failures.get(b)-failures.get(a))
  const group=(title,items)=>{
   const known=items.filter(mastered).length,newCount=items.filter(k=>!mastered(k)&&!learn.schedule[k]).length
   return '<div class="pad"><strong>'+title+' · '+items.length+'</strong><progress value="'+known+'" max="'+(items.length||1)+'"></progress>'+sub('未复习 '+newCount+' · 巩固中 '+(items.length-known-newCount)+' · 已掌握 '+known)+'</div>'
@@ -2582,10 +2599,10 @@ function reviewInsights(failures){
  weakBatch=weak.slice(0,5)
  const left=activeBatch().length
  const action=!left&&weak.length?b('专项复习 · '+Math.min(5,weak.length)+' 条','batch(weakBatch.slice())','primary'):''
- const list=weak.slice(0,5).map(k=>bar(k.startsWith('w:')?h(learn.words[k].text):item(k).text,sub(failures.get(k)+' 次'),'cell')).join('')
+ const list=weak.slice(0,5).map(k=>bar(k.startsWith('w:')?h(learn.words[k].text):item(k).text,sub(failures.get(k)?failures.get(k)+' 次':'重点'),'cell')).join('')
  return {weak,html:label('当前掌握情况 · 可用教材')+'<div class="study-grid">'+card(group('生词',words))+card(group('收藏句子',sentences))+'</div>'+
  label('未来 7 天到期 · 按当前计划，不含今天和逾期')+card('<div class="forecast">'+forecast+'</div>')+
- label('薄弱内容 · 近 30 天至少两次选择「再练练」')+card(bar(sub(weak.length?'共 '+weak.length+' 条，优先练习次数最多的前 5 条'+(left?'，请先完成本轮':''):'暂无重复难点，仅统计已记录评分的复习。'),weak.length?action:'','pad')+list)}
+ label('薄弱内容 · 重点收藏或近 30 天至少两次「再练练」')+card(bar(sub(weak.length?'共 '+weak.length+' 条，优先练习次数最多的前 5 条'+(left?'，请先完成本轮':''):'暂无重复难点，仅统计已记录评分的复习。'),weak.length?action:'','pad')+list)}
 }
 function stats(){
  const s=studySummary(Object.values(learn.events),period)
@@ -2632,16 +2649,16 @@ function stats(){
   return '<div class="pad">'+bar(t,b(n+' / '+eps[a].length+' 集',`openSeries(${a})`,'teal','next'))+`<progress max="${eps[a].length||1}" value="${n}"></progress></div>`
  }).join('')||go('导入教材',"route('home')"))+label('静读按前台最近 60 秒操作估算。跟读轮数只记录流程完成情况。')+'</div>'+nav(2)
 }
-const intervals=[1,3,7,14,30]
-function gradePlan(prev={},grade,today=day()){
+const intervals=[1,3,7,14,30,60]
+function gradePlan(prev={},grade,today=day(),steps=intervals){
  const d=new Date(today+'T12:00:00'),stage=prev.stage||0
  if(!grade)return {stage:Math.max(0,stage-(prev.failed===today?0:1)),due:day(1,d),failed:today}
- if(grade==1||prev.failed===today)return {...prev,due:day(1,d)}
+ if(grade==1||prev.failed===today)return {...prev,stage,mastered:false,due:day(1,d)}
  if(prev.last===today)return prev
- return {stage:Math.min(intervals.length,stage+1),due:day(intervals[stage]||30,d),last:today,mastered:stage>=intervals.length}
+ return {stage:Math.min(steps.length,stage+1),due:day(steps[stage]||steps.at(-1),d),last:today,mastered:stage>=steps.length}
 }
 function examples(w){return learn.words[w].refs.filter(k=>item(k))}
-function ref(k){return k.startsWith('w:')?learn.words[k]&&examples(k)[0]:fav(k)&&item(k)&&k}
+function ref(k){return k.startsWith('w:')?learn.words[k]&&reviewExample(k):fav(k)&&item(k)&&k}
 function due(){
  return [...S.fav,...Object.keys(learn.words)].filter(k=>ref(k)&&!done(k)&&!learn.schedule[k]?.mastered&&(learn.schedule[k]?.due||'')<=day()).sort((a,z)=>(learn.schedule[a]?.due||'9999').localeCompare(learn.schedule[z]?.due||'9999'))
 }
@@ -2652,32 +2669,37 @@ function reviewBar(){
 }
 function plan(){
  const left=activeBatch()
- if(left.length){revealed=false;route('cards');return}
+ if(left.length){reviewHint=false;revealed=false;route('cards');return}
  if(!due().length)return toast('暂无到期条目，可自由复习下方的收藏')
  sheet('想练几条？',card([...new Set([5,10,due().length].filter(n=>n<=due().length))].map(n=>go(n==due().length?'全部 · '+n+' 条':n+' 条',`batch(due().slice(0,${n}))`)).join('')))
 }
-function batch(keys){if(!keys.length)return toast('暂无可复习条目');learn.retried=[];learn.session=keys;revealed=false;save();route('cards')}
+function batch(keys){if(!keys.length)return toast('暂无可复习条目');learn.retried=[];learn.session=keys;reviewHint=false;revealed=false;save();route('cards')}
 function cards(){
  const [k,...rest]=activeBatch()
- const w=learn.words[k],r=item(ref(k))
- return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w?h(w.text):r.text)+'</h2>'+
- (revealed?(w?'<h3>'+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub('先想一想，再听原音')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
+ const w=learn.words[k],r=item(ref(k)),why=autoReason(k)
+ return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w&&!revealed?cloze(r.k,w.text):w?h(w.text):r.text)+'</h2>'+(why?sub(h(why.reasons.join(' · '))):'')+
+ (revealed?(w?'<h3>'+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub(w?'回想空缺的词语，再听原音':'试着读一遍，再听原音')+b('听提示',`reviewHint=true;preview('${r.k}')`,'soft')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
 }
 function rateCard(g){
  halt()
  const prev=activeBatch(),[k,...rest]=prev,old=learn.schedule[k],retried=learn.retried||[],events=[]
+ const hinted=reviewHint,wasDone=done(k);reviewHint=false
+ if(hinted&&g===2)g=1
+ if(g<0)events.push(eventLog('skip',k))
  if(g>=0){
- const schedule=learn.schedule[k]={...gradePlan(old,g),time:Date.now()}
+ const steps=personalSteps()
+ const schedule=learn.schedule[k]={...gradePlan(old,g,day(),steps),time:Date.now(),reviewed:day()}
+ if(!schedule.mastered&&wasDone)S.done=S.done.filter(x=>x!==k)
  if(schedule.mastered){if(fav(k)&&!done(k))S.done.push(k);events.push(eventLog('master',k))}
- if(!g&&rest.length&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
- events.push(eventLog('review',k,1,g))
+ if(!g&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
+ events.push(eventLog('review',k,1,g,{ref:ref(k),hinted,planned:old?.due,previous:old?.reviewed,next:schedule.due,stage:schedule.stage,steps,config:rules()}))
  }
  learn.session=rest;revealed=false;save()
  if(rest.length)paint();else route('list')
  toast((rest.length?'已记录':'本轮结束')+'　撤销')
  const t=q('#toast');t.style.pointerEvents='auto';t.onclick=()=>{
  halt();if(old)learn.schedule[k]=old;else delete learn.schedule[k]
- S.done=S.done.filter(x=>x!==k);learn.session=prev;learn.retried=retried;for(const e of events)undoEvent(e);save();revealed=false;route('cards');toast('已撤销')}
+ S.done=S.done.filter(x=>x!==k);if(wasDone)S.done.push(k);learn.session=prev;learn.retried=retried;for(const e of events)undoEvent(e);save();revealed=false;route('cards');toast('已撤销')}
 }
 function tokens(k){
  const r=item(k)
@@ -2738,12 +2760,387 @@ function completePage(){
  }else save()
 }
 </script><script>
+// 每项权重只在触发条件首次成立时计入当日分数。
+const baseRules={
+ version:1,intervals,window:14,threshold:5,priority:8,
+ words:5,sentences:3,highlights:2,daily:15,batch:5,
+ weights:{lookup:3,again:2,crossDay:5,crossBook:4,tap:3,repeat:2,back:2,retake:3,miss:6,recall:3,speech:2}
+}
+function rules(){return learn.rules||baseRules}
+function validRules(x){
+ const integer=(n,min,max)=>Number.isInteger(n)&&n>=min&&n<=max
+ return x?.version===1&&Object.keys(x).length===Object.keys(baseRules).length&&
+ Array.isArray(x.intervals)&&x.intervals.length>=1&&x.intervals.length<=15&&
+ x.intervals.every((n,i)=>integer(n,1,365)&&(!i||n>x.intervals[i-1]))&&
+ integer(x.window,1,90)&&integer(x.threshold,1,100)&&integer(x.priority,x.threshold,200)&&
+ integer(x.daily,1,100)&&integer(x.batch,1,x.daily)&&
+ ['words','sentences','highlights'].every(k=>integer(x[k],0,50))&&
+ x.weights&&Object.keys(x.weights).length===Object.keys(baseRules.weights).length&&
+ Object.keys(baseRules.weights).every(k=>integer(x.weights[k],0,50))
+}
+function changeRules(x){
+ if(!validRules(x))return toast('配置无效，请核对版本、权重、数量与递增的间隔天数')
+ learn.rules=JSON.parse(JSON.stringify(x))
+ learn.ruleTime=Date.now();delete learn.scanned
+ eventLog('rules','',1,undefined,{config:x})
+ save();discoveryPanel();toast('已更新，已有到期日保持不变')
+}
+async function importRules(file){
+ if(!file)return
+ if(file.size>16384)return toast('请选择分析包中的算法配置.json')
+ let x
+ try{x=JSON.parse(await file.text())}catch{return toast('无法读取 JSON 配置')}
+ changeRules(x)
+}
+const unpackKey=k=>JSON.parse(decodeURIComponent(k))
+function signalScore(history,config,usual=0){
+ const w=config.weights,reasons=[],byDate=new Map(),booksSeen=new Set()
+ let score=0
+ function add(n,label){score+=n;reasons.push(label)}
+ for(const e of history){
+  if(!byDate.has(e.date))byDate.set(e.date,{})
+  const counts=byDate.get(e.date)
+  counts[e.type]=(counts[e.type]||0)+1
+  if(e.type==='lookup')booksSeen.add(unpackKey(e.ref)[0])
+ }
+ let days=0,tapDays=0
+ const start=Math.max(3,Math.ceil(usual+1))
+ for(const c of byDate.values()){
+  if(c.lookup){if(!days++)add(w.lookup,'查词');if(c.lookup>=2)add(w.again,'同日再查')}
+  if(c.tap>=start){tapDays++;add(w.tap,'反复点读')}
+  if(c.tap>=start+2)add(w.repeat,'多次加听')
+  if(c.back)add(w.back,'回到上句')
+  if(c.retake>=3)add(w.retake,'主动重录')
+  if(c.miss)add(w.miss,'抽查未通过')
+  if(c.recall)add(-w.recall,'独立回忆')
+  if(c.speech>=2)add(w.speech,'多次读音差异')
+ }
+ if(days>1||tapDays>1)add(w.crossDay,'跨日重复')
+ if(booksSeen.size>1)add(w.crossBook,'跨教材查词')
+ return {score:Math.max(0,score),reasons:[...new Set(reasons)],usual}
+}
+function historyFor(k){
+ const since=day(1-rules().window),list=[]
+ for(const e of byItem.get(k)||[]){
+  if(e.date<since||e.date>day())continue
+  if(['dismiss','auto','master','reactivate'].includes(e.type))list.length=0
+  if(['lookup','tap','retake','back','miss','recall','speech'].includes(e.type))list.push(e)
+ }
+ return list
+}
+let tapBaseline
+function usualTaps(){
+ if(tapBaseline?.date===day())return tapBaseline.value
+ const counts=new Map(),since=day(-14)
+ for(const e of Object.values(learn.events))if(e.date>=since&&e.date<day()&&['seen','tap'].includes(e.type)){
+  const key=e.date+e.k
+  counts.set(key,(counts.get(key)||0)+(e.type==='tap'?1:0))
+ }
+ const value=counts.size<20?0:Math.min(6,[...counts.values()].reduce((s,n)=>s+n,0)/counts.size)
+ tapBaseline={date:day(),value};return value
+}
+function dailyRoom(){
+ const c=rules(),today=day(),room={words:c.words,sentences:c.sentences,highlights:c.highlights}
+ let left=c.daily
+ for(const e of Object.values(learn.events))if(e.date===today){
+  if(e.type==='auto')room[e.group]--
+  if(e.type==='review')left--
+ }
+ const recent=Object.values(learn.events).filter(e=>e.date>=day(-6)&&e.type==='review').slice(-15)
+ if(recent.length>=6&&recent.filter(e=>e.grade===0).length>=recent.length/2)left=Math.min(left,Math.ceil(c.daily/3))
+ return {...room,left:left-due().length}
+}
+function observe(type,k,word){
+ if(view!=='read'||origin)return
+ const key=word?.key||k
+ eventLog(type,key,1,undefined,{ref:k,info:word?.info})
+ consider(key)
+}
+function consider(k){
+ const history=historyFor(k),word=k.startsWith('w:'),latest=history.at(-1)
+ if(!latest||latest.type==='recall')return
+ const refs=[...new Set(history.map(e=>e.ref).filter(x=>x&&item(x)))]
+ if(!refs.length)return
+ const existing=learn.words[k],stored=word?existing:fav(k)
+ if(existing&&refs.some(r=>!existing.refs.includes(r))){
+  existing.refs=[...new Set([...existing.refs,...refs])];existing.time=Date.now();save()
+ }
+ const mastered=done(k)||learn.schedule[k]?.mastered
+ if(stored&&!mastered)return
+ const result=signalScore(history,rules(),word?0:usualTaps())
+ if(mastered&&(latest.type==='lookup'||result.score>=rules().threshold)){
+  S.done=S.done.filter(x=>x!==k)
+  learn.schedule[k]={stage:0,due:day(),time:Date.now()}
+  eventLog('reactivate',k,1,undefined,result);save();return
+ }
+ if(stored||result.score<rules().threshold)return
+ const info=history.findLast(e=>e.info)?.info
+ if(word&&!info)return
+ autoAdd(k,word?'words':'sentences',result,refs,info)
+}
+function autoAdd(k,group,result,refs,info){
+ const room=dailyRoom()
+ if(room[group]<=0||room.left<=0)return false
+ if(info)learn.words[k]={...info,refs,time:Date.now()}
+ else S.fav.unshift(k)
+ delete learn.schedule[k]
+ eventLog(info?'word':'favorite',k)
+ eventLog('auto',k,1,undefined,{...result,group,refs,config:rules()})
+ save();return true
+}
+function discoveryPage(){
+ if(view!=='read'||origin)return
+ const rows=lines[page()]||[]
+ if(!rows.length)return
+ const today=day(),first=sentenceKey(B,E,P,0)
+ if(byItem.get(first)?.some(e=>e.date===today&&e.type==='seen'))return
+ rows.forEach((_,i)=>{
+  const k=sentenceKey(B,E,P,i)
+  eventLog('seen',k,1,undefined,{ref:k})
+ })
+}
+function collectHighlights(events){
+ const blocked=new Set(events.filter(e=>e.type==='dismiss').map(e=>e.k))
+ for(const e of events.slice().reverse()){
+  if(e.type!=='seen'||e.date!==day())continue
+  const k=e.k,r=item(k)
+  if(!r)continue
+  const phrase=r.phrases?.[0]
+  const pattern=/\b(look after|all of a sudden|once upon a time|would you like|what if|as soon as|used to|so .+ that|have to|in front of|how about|let['’]s|can you|could you|as .+ as)\b/i.exec(unpackKey(k)[4])
+  if(!phrase&&!pattern&&r.highlight!==true)continue
+  const [key,info]=phrase&&!r.highlight?wordKey(k,phrase.first):[k]
+  if(learn.words[key]){
+   const word=learn.words[key]
+   if(!word.refs.includes(k)){word.refs.push(k);word.time=Date.now();save()}
+   continue
+  }
+  if(blocked.has(key)||fav(key))continue
+  const reason=info?'教材短语':r.highlight?'教材精选':'实用句型 · '+pattern[0]
+  if(!autoAdd(key,'highlights',{score:0,reasons:[reason]},[k],info))break
+ }
+}
+function autoReason(k){
+ const e=(byItem.get(k)||[]).findLast(e=>['dismiss','auto','reactivate'].includes(e.type))
+ return e&&e.type!=='dismiss'?e:null
+}
+function todayQueue(){
+ const c=rules(),events=Object.values(learn.events).filter(e=>e.date===day())
+ const left=Math.max(0,c.daily-events.filter(e=>e.type==='review').length)
+ const skip=new Set(events.filter(e=>e.type==='skip').map(e=>e.k))
+ const priority=new Set(due().filter(k=>autoReason(k)?.score>=c.priority))
+ return due().filter(k=>!skip.has(k)).sort((a,b)=>priority.has(b)-priority.has(a)).slice(0,Math.min(c.batch,left))
+}
+let shelfDay
+document.addEventListener('visibilitychange',()=>{
+ if(!document.hidden&&view==='home'&&shelfDay&&shelfDay!==day())paint()
+})
+function shelfReminder(){
+ shelfDay=day()
+
+ const events=Object.values(learn.events),since=day(1-rules().window)
+ if(learn.scanned!==day()){
+  for(const k of new Set(events.filter(e=>e.date>=since&&['tap','lookup','retake','back','miss','speech'].includes(e.type)).map(e=>e.k))){
+   consider(k)
+  }
+  learn.scanned=day();save()
+ }
+ collectHighlights(events)
+ if(learn.snooze===day())return ''
+ const pending=activeBatch(),keys=pending.length?pending:todayQueue()
+ const words=keys.filter(k=>learn.words[k]).length
+ const quiz=quizSource()
+ if(!keys.length&&!quiz)return ''
+ return card('<div class="pad stack"><strong>'+(keys.length?'今日复习 · '+words+' 个词语，'+(keys.length-words)+' 个句子':'今天的小挑战')+'</strong>'+
+ row(keys.length?b(pending.length?'继续复习':'开始今日复习',pending.length?'plan()':'batch(todayQueue())','primary','play'):'',
+ quiz?b('抽查一句','quickQuiz()','soft'):'',b('今天先阅读','learn.snooze=day();save();paint()','teal'))+'</div>')
+}
+function discoveryPanel(){
+ const c=rules(),log=Object.values(learn.events),changes=Object.entries(learn.events).filter(([,e])=>e.type==='rules').map(([uuid,e])=>({...e,uuid}))
+ const recent=log.filter(e=>['auto','reactivate'].includes(e.type)&&ref(e.k)&&autoReason(e.k)===e).reverse()
+ sheet('自动收藏与复习',label('最近自动收藏 · '+recent.length)+card(recent.slice(0,30).map(e=>
+ bar('<div><strong>'+(learn.words[e.k]?h(learn.words[e.k].text):item(e.k).text)+'</strong><br>'+sub(h(e.reasons.join(' · '))+' · '+e.score+' 分')+'</div>',b('移除',`dismissAuto('${e.k}')`,'soft'),'pad')).join('')||label('查词、主动点读和重录会自动积累线索'))+
+ label('近 '+c.window+' 天 · '+c.threshold+' 分收藏 · '+c.priority+' 分优先')+
+ card('<div class="pad">每天最多新增 '+c.words+' 个词、'+c.sentences+' 个句子、'+c.highlights+' 条精选。每日推荐 '+c.daily+' 条以内，每组 '+c.batch+' 条。<br>复习间隔 '+c.intervals.join(' / ')+' 天</div>'+
+ (supportsLocalSpeech?
+ go('本机英语识别（实验）','toggleLocalReader()',localSpeechEnabled?'本次已开':'未开'):label('设备未提供离线英语识别，仍可录音和分析重录次数'))+
+ go('导入算法配置',"q('#rulesFile').click()")+go('恢复默认','changeRules(baseRules)')+
+ '<input hidden type="file" id="rulesFile" accept=".json" onchange="importRules(this.files[0]);this.value=\'\'">'+
+ changes.slice(-5).reverse().map(e=>go('恢复 '+new Date(e.time).toLocaleString(),`changeRules(learn.events['${e.uuid}'].config)`)).join('')))
+}
+function dismissAuto(k){
+ eventLog('dismiss',k)
+ delete learn.words[k];delete learn.schedule[k]
+ S.fav=S.fav.filter(x=>x!==k);S.done=S.done.filter(x=>x!==k)
+ save();discoveryPanel()
+}
+</script><script>
+let reviewHint=false,localSpeechEnabled=false
+const supportsLocalSpeech=window.SpeechRecognition?.available&&'processLocally' in SpeechRecognition.prototype&&!navigator.userAgent.includes('HeadlessChrome')
+function personalSteps(){
+ const c=rules(),recent=Object.values(learn.events).filter(e=>e.type==='review'&&e.date>=day(-30)&&e.previous&&e.previous<e.date).slice(-50)
+ if(recent.length<12)return c.intervals
+ const success=recent.filter(e=>e.grade===2&&!e.hinted).length/recent.length
+ const factor=success<.7?.75:success>.9?1.2:1
+ return c.intervals.map(n=>n===1?1:Math.max(1,Math.round(n*factor)))
+}
+function reviewExample(k){
+ const refs=examples(k)
+ return refs[(byItem.get(k)||[]).filter(e=>e.type==='review').length%refs.length]
+}
+function cloze(k,text){
+ const raw=unpackKey(k)[4]
+ const pattern=new RegExp('\\b'+text.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replaceAll(' ','\\s+')+'\\b','gi')
+ return pattern.test(raw)?h(raw.replace(pattern,'____')):'听提示，想一想这个词'
+}
+function quizSource(){
+ const events=Object.values(learn.events),today=day()
+ if(events.some(e=>e.date===today&&['miss','recall','assisted'].includes(e.type)))return
+ return events.findLast(e=>e.date===today&&e.type==='seen'&&!fav(e.k)&&item(e.k)&&tokens(e.k).length>=2)?.k
+}
+let quiz
+function quickQuiz(){
+ const k=quizSource()
+ if(!k)return
+ const list=tokens(k),index=list.reduce((j,t,i)=>t.length>list[j].length?i:j,0)
+ const [key,info]=wordKey(k,index)
+ const choices=[...new Set(list.filter(t=>!info.text.toLowerCase().split(' ').includes(t.toLowerCase())))].slice(0,2)
+ choices.splice(Math.floor(Math.random()*(choices.length+1)),0,info.text)
+ quiz={k,key,info,choices}
+ sheet('今天的小挑战',card('<div class="pad stack">'+sub('回忆今天读过的故事，补全空缺。')+
+ '<h2>'+cloze(k,info.text)+'</h2><canvas id="quizImage" hidden style="width:100%;max-height:30vh;object-fit:contain"></canvas>'+
+ (choices.length>1?row(...choices.map((t,i)=>b(h(t),`chooseAnswer(${i})`,'soft'))):'')+
+ row(b('听原句',`quiz.hint=true;preview('${k}')`,'soft'),b('看答案','quizAnswer()','primary'))+'</div>'))
+ quizPicture(item(k),q('#quizImage'))
+}
+async function quizPicture(r,target){
+ if(!r.regions?.length)return
+ const book=books[r.a],ep=book.episodes[r.e]
+ let doc
+ try{
+  const file=await ShelfStorage.getAsset(db,book.generation,ep.pdf,book.episodeAssets[ep.id])
+  const pdf=await window.pdfReady
+  doc=await pdf.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true}).promise
+  const sheet=await doc.getPage(r.p+1),size=sheet.getViewport({scale:1})
+  const viewport=sheet.getViewport({scale:800/Math.max(size.width,size.height)})
+  target.width=viewport.width;target.height=viewport.height
+  const ctx=target.getContext('2d')
+  await sheet.render({canvasContext:ctx,viewport}).promise
+  for(const box of r.regions)ctx.fillRect(box[0]*target.width,box[1]*target.height,box[2]*target.width,box[3]*target.height)
+  target.hidden=false
+ }catch{target.replaceWith('插图不可用，请听原句')}finally{if(doc)await doc.destroy()}
+}
+function chooseAnswer(i){
+ const correct=quiz.choices[i]===quiz.info.text
+ finishQuiz(correct)
+ sheet(correct?'答对了':'再看一遍',card('<div class="pad stack"><h2>'+item(quiz.k).text+'</h2>'+sub(h(quiz.info.meaning))+b('听原句',`preview('${quiz.k}')`,'primary')+'</div>'))
+}
+function quizAnswer(){
+ sheet('想起来了吗？',card('<div class="pad stack"><h2>'+item(quiz.k).text+'</h2>'+sub(h(quiz.info.meaning))+
+ row(b('没想起来','finishQuiz(false)','soft'),b('想起来了','finishQuiz(true)','primary'))+'</div>'))
+}
+function finishQuiz(ok){
+ const {k,key,info,hint}=quiz
+ eventLog(ok?(hint?'assisted':'recall'):'miss',key,1,undefined,{ref:k,info,hinted:!!hint})
+ consider(key);closeSheet();paint()
+}
+// Use only an already installed local recognizer. Never start a remote session.
+async function localReader(stream,k){
+ const Engine=window.SpeechRecognition
+ const track=stream.getAudioTracks()[0]
+ try{
+  if(track.readyState!=='live')return
+  const reader=new Engine()
+  reader.processLocally=true;reader.lang='en-US'
+  reader.onresult=e=>{
+   if(!item(k))return
+   const heard=e.results[0][0].transcript.toLowerCase().match(/[a-z0-9'’]+/g)||[]
+   const list=tokens(k),missing=[]
+   for(const [i,t] of list.entries()){
+    const j=heard.indexOf(t.toLowerCase())
+    if(j<0)missing.push(i);else heard.splice(j,1)
+   }
+   if(!missing.length||missing.length>list.length/2)return
+   for(const i of missing){
+    const [key,info]=wordKey(k,i)
+    eventLog('speech',key,1,undefined,{ref:k,info})
+    consider(key)
+   }
+  }
+  reader.onerror=e=>eventLog('speechError',k,1,undefined,{error:e.error})
+  reader.start(track)
+ }catch(e){eventLog('speechError',k,1,undefined,{error:e.name})}
+}
+async function toggleLocalReader(){
+ if(!localSpeechEnabled){
+  try{
+   if(await SpeechRecognition.available({langs:['en-US'],processLocally:true})!=='available')
+    return toast('设备没有可用的本机英语模型，继续使用跟读录音')
+  }catch{return toast('无法启用本机英语识别')}
+ }
+ localSpeechEnabled=!localSpeechEnabled;discoveryPanel()
+}
+</script><script>
+let reportURL
+function analysisPanel(){
+ sheet('导出学习分析',label('包含所选期间的行为、原句与复习明细，以及当前掌握状态和算法配置。无录音和教材文件。')+
+ card([7,30,90,0].map(n=>go(n?'近 '+n+' 天':'全部历史',`exportAnalysis(${n})`)).join(''))+'<div id="reportResult"></div>')
+}
+function csvFile(rows){
+ const cell=v=>{
+  const s=String(v??'')
+  return '"'+(/^\s*[=+@-]/.test(s)&&typeof v!=='number'?"'":'')+s.replaceAll('"','""')+'"'
+ }
+ return new Blob(['\ufeff',rows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'})
+}
+function analysisFiles(n){
+ const end=day(),start=n?day(1-n):'',files=[]
+ const events=Object.entries(learn.events).filter(([,e])=>e.date>=start&&e.date<=end).map(([uuid,e])=>({uuid,...e}))
+ const csv=(name,rows)=>files.push([name+'.csv',csvFile(rows)])
+ const json=(name,x)=>files.push([name+'.json',new Blob([JSON.stringify(x,null,2)])])
+ const daily=studySummary(events, n||36500).daily
+ const reviews=events.filter(e=>e.type==='review'),added=events.filter(e=>e.type==='auto')
+ const text=k=>k.startsWith('w:')?learn.words[k]?.text||JSON.parse(decodeURIComponent(k.slice(2)))[0]:unpackKey(k)[4]
+ csv('学习概览',[['开始','截至','有效秒数','学习天数','查词','自动收藏','复习次数','独立记住','应用版本'],[start||'全部',end,[...daily.values()].reduce((s,d)=>s+d.time,0),daily.size,events.filter(e=>e.type==='lookup').length,added.length,reviews.length,reviews.filter(e=>e.grade===2&&e.hinted===false).length,'0.7.0']])
+ csv('每日学习记录',[['日期','有效秒数','跟读轮次','复习次数'],...[...daily].sort(([a],[b])=>a.localeCompare(b)).map(([d,x])=>[d,x.time,x.round,x.review])])
+ for(const [name,keys] of [['单词',Object.keys(learn.words)],['句子',S.fav]]){
+  csv(name+'掌握情况',[['标识','内容','释义','已掌握','阶段','下次复习','例句来源'],...keys.map(k=>{
+   const s=learn.schedule[k],w=learn.words[k]
+   return [k,text(k),w?.meaning,!!(done(k)||s?.mastered),s?.stage||0,s?.due,JSON.stringify((w?.refs||[k]).map(unpackKey))]
+  })])
+ }
+ csv('自动收藏记录',[['日期','标识','内容','分组','分数','依据'],...added.map(e=>[e.date,e.k,text(e.k),e.group,e.score,e.reasons.join('、')])])
+ csv('复习历史',[['日期','标识','内容','计划日期','上次复习','间隔天数','提示','评分 0再练 1有点难 2记住','下次复习'],...reviews.map(e=>[e.date,e.k,text(e.k),e.planned,e.previous,e.previous?(Date.parse(e.date)-Date.parse(e.previous))/86400000:'',e.hinted,e.grade,e.next])])
+ json('学习行为明细',{version:1,build:BUILD,start,end,books:books.map(book=>({id:book.seriesId,title:book.title,episodes:book.episodes.map(({id,title})=>({id,title}))})),events:events.map(e=>({...e,context:e.ref?unpackKey(e.ref):e.k?.startsWith('%5B')?unpackKey(e.k):undefined}))})
+ json('算法配置',rules())
+ return files
+}
+async function exportAnalysis(n){
+ const out=q('#reportResult')
+ out.textContent='正在整理本机数据…'
+ try{
+  flushTime()
+  const blob=await zipFiles(analysisFiles(n))
+  if(!out.isConnected)return
+  if(reportURL)URL.revokeObjectURL(reportURL)
+  reportURL=URL.createObjectURL(blob)
+  const name='英语学习分析_'+day()+'_'+(n?n+'天':'全部')+'.zip'
+  out.innerHTML=`<a class="primary download" download="${name}" href="${reportURL}">保存分析 ZIP · ${Math.ceil(blob.size/1024)} KB</a>`
+  const file=new File([blob],name,{type:blob.type})
+  if(navigator.canShare?.({files:[file]})){
+   const share=document.createElement('button')
+   share.textContent='分享或存储到文件'
+   share.onclick=()=>navigator.share({files:[file]}).catch(e=>{if(e.name!=='AbortError')toast('请使用保存链接')})
+   out.append(share)
+  }
+ }catch(e){out.textContent='生成失败 · '+e.message}
+}
+</script><script>
 const wordDialog = document.body.appendChild(document.createElement('dialog'));
 wordDialog.className = 'word-card';
 wordDialog.setAttribute('aria-label', '单词学习');
 let currentWord, readingPause;
 
-function wordPanel(k, index, {savedKey, autoSave=false}={}) {
+function wordPanel(k, index, {savedKey}={}) {
   if (['准备麦克风…','录音中','保存中…'].includes(phase)) return;
   if (!wordDialog.open) {
     const running = !paused && !!(source || after);
@@ -2755,7 +3152,7 @@ function wordPanel(k, index, {savedKey, autoSave=false}={}) {
   const previous = wordKey(k,index,true)[0];
   const linked = !learn.words[key] && span.first===span.last && learn.words[previous]?.refs.includes(k);
   currentWord = { k,index,key:savedKey || (linked ? previous : key),info,r:item(k),span };
-  if (autoSave) storeWord();
+  if (!savedKey) observe('lookup',k,currentWord);
   renderWord();
   if (!wordDialog.open) wordDialog.showModal();
   positionWord();
@@ -2858,13 +3255,14 @@ function toggleWord() {
   const {key} = currentWord;
   const old = learn.words[key], plan = learn.schedule[key];
   if (!old) { storeWord(); return renderWord(); }
+  const removed=eventLog('dismiss',key);
   delete learn.words[key];
   delete learn.schedule[key];
   save();
   renderWord();
   q('.word-note').innerHTML = '已移出生词本 <button class="teal">撤销</button>';
   q('.word-note button').onclick = () => {
-    learn.words[key] = old;
+    undoEvent(removed);learn.words[key] = old;
     if (plan) learn.schedule[key] = plan;
     save();
     renderWord();
@@ -2950,7 +3348,7 @@ function attachPage(box){
   if(word!=null)press.timer=setTimeout(()=>{
    cancelPdfPress()
    if(frame.isConnected && !wordDialog.open && !dlg.open)
-    wordPanel(sentenceKey(B,E,P,+line),+word,{autoSave:true})
+    wordPanel(sentenceKey(B,E,P,+line),+word)
   },450)
  }
  frame.onpointercancel=frame.onlostpointercapture=e=>{
@@ -3155,6 +3553,7 @@ function checkBackup(data){
  const safe=k=>typeof k==='string'&&(k.startsWith('w:')?/^w:%5B[A-Za-z0-9%_.!()*~-]+%5D$/.test(k):sentence(k))
  check(data.app==='EnglishShelf'&&data.version===1&&Array.isArray(data.takes)&&Array.isArray(data.progress))
  const st=data.state,p=st.prefs
+ if(st.rules)check(validRules(st.rules)&&num(st.ruleTime))
  if(p.goal!==undefined)check(Number.isInteger(p.goal)&&p.goal>=1&&p.goal<=1440)
  if(st.pages!=null){
  check(record(st.pages))
@@ -3167,6 +3566,14 @@ function checkBackup(data){
  for(const [w,v] of Object.entries(st.words))check(w.startsWith('w:')&&safe(w)&&typeof v.text==='string'&&typeof v.meaning==='string'&&v.refs.every(sentence)&&num(v.time))
  for(const [k,v] of Object.entries(st.schedule))check(safe(k)&&num(v.stage)&&typeof v.due==='string'&&num(v.time))
  for(const [k,v] of Object.entries(st.events))check(/^[0-9a-f-]{36}$/.test(k)&&typeof v.date==='string'&&num(v.value)&&typeof v.type==='string')
+ for(const e of Object.values(st.events)){
+ if(e.ref)check(sentence(e.ref))
+ if(e.info)check(typeof e.info.text==='string'&&typeof e.info.meaning==='string')
+ if(['lookup','seen','tap','back','retake','miss','speech','auto','reactivate'].includes(e.type))check(safe(e.k))
+ if(e.type==='lookup')check(e.ref&&e.info)
+ if(e.type==='rules')check(validRules(e.config))
+ if(['auto','reactivate'].includes(e.type))check(Array.isArray(e.reasons)&&e.reasons.every(v=>typeof v==='string')&&num(e.score))
+ }
  for(const list of [st.session,st.retried])check(list==null||Array.isArray(list)&&list.every(safe))
  for(const x of data.progress)check(typeof x.seriesId==='string'&&typeof x.episodeId==='string'&&Number.isInteger(x.page)&&x.page>0&&num(x.time??0)&&num(x.sentence??0)&&num(x.pageCount??0)&&(x.pageCount??0)<=100000&&Number.isInteger(x.pageCount??0)&&Number.isInteger(x.sentence??0))
  data.takes.forEach((r,i)=>check(sentence(r.k)&&r.file==='audio/'+i+'.bin'&&num(r.time)&&num(r.duration)&&typeof r.type==='string'))
@@ -3197,6 +3604,7 @@ async function restoreAll(file){
  const st=data.state,p=st.prefs
  const chosen=st.settingsTime>=learn.settingsTime?p:packPrefs()
  const loaded={...learn,pages:{...st.pages,...learn.pages},prefs:{...chosen,fav:[...new Set([...S.fav,...p.fav])],done:[...new Set([...S.done,...p.done])]},events:{...st.events,...learn.events},words:{...learn.words},schedule:{...learn.schedule},session:learn.session?.length?learn.session:st.session,retried:learn.session?.length?learn.retried:st.retried,settingsTime:Math.max(st.settingsTime,learn.settingsTime)}
+ if(st.ruleTime>(learn.ruleTime||0)){loaded.rules=st.rules;loaded.ruleTime=st.ruleTime}
  for(const field of ['words','schedule'])for(const [k,v] of Object.entries(st[field])){
  const local=learn[field][k]
  if(!local||local.time<v.time)loaded[field][k]=v
@@ -3215,7 +3623,7 @@ async function restoreAll(file){
  }catch(e){panel.textContent='恢复失败 · '+e.message}
 }
 </script><script>
-const BUILD = 'b7999aa24dfa';
+const BUILD = '535ea093a7eb';
 const sw = location.protocol !== 'file:' && window.isSecureContext && navigator.serviceWorker;
 let pendingBuild, registration, checking = false;
 
@@ -3229,7 +3637,7 @@ function showAbout() {
   const dialog = document.createElement('dialog');
   dialog.className = 'practice';
   dialog.innerHTML = `<header><strong>关于英语书架</strong><button>关闭</button></header>
-    <h2>英语书架 · v0.6.0</h2><p>构建版本 ${BUILD}</p>
+    <h2>英语书架 · v0.7.0</h2><p>构建版本 ${BUILD}</p>
     <p>原文点读 · 生词与间隔复习 · 学习备份</p>
     <output aria-live="polite"></output>
     <div><button class="accent" data-check>检查更新</button><button data-force>强制更新</button></div>

@@ -39,7 +39,7 @@ function attachPage(box){
   if(word!=null)press.timer=setTimeout(()=>{
    cancelPdfPress()
    if(frame.isConnected && !wordDialog.open && !dlg.open)
-    wordPanel(sentenceKey(B,E,P,+line),+word,{autoSave:true})
+    wordPanel(sentenceKey(B,E,P,+line),+word)
   },450)
  }
  frame.onpointercancel=frame.onlostpointercapture=e=>{

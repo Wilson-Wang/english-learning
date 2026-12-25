@@ -9,7 +9,7 @@ for (const doc of ['README.md', '使用说明.md']) {
 const file = '英语书架.html';
 const template = read(file).split('<style>')[0]+'<style>';
 const shell = read(file).split('</style>')[1].split('</script><script>')[0];
-const scripts = ['core.js','storage.js','library.js','practice.js','player.js','learning.js','word-card.js','points.js','backup.js','updates.js','app.js'].map(path => read(path).replaceAll('__VERSION__', version)).join('</script><script>\n');
+const scripts = ['core.js','storage.js','library.js','practice.js','player.js','learning.js','discovery.js','challenges.js','analysis-export.js','word-card.js','points.js','backup.js','updates.js','app.js'].map(path => read(path).replaceAll('__VERSION__', version)).join('</script><script>\n');
 const html = template + '/* shelf-theme */' + '\n'+read('shelf.css')+'</style>'+shell+'</script><script>\n'+scripts+'</script></body></html>\n';
 const worker = read('sw.js').replace(/^const BUILD = .*;/, "const BUILD = '__BUILD__';");
 const hash = require('node:crypto').createHash('sha256').update(html).update(worker);

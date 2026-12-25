@@ -1,6 +1,6 @@
-const BUILD = 'b7999aa24dfa';
+const BUILD = '535ea093a7eb';
 const CACHE_NAME = 'english-shelf-app-' + BUILD;
-const APP_FILES = ['./英语书架.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
+const APP_FILES = ['./英语书架.html', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -23,7 +23,7 @@ self.addEventListener('fetch', event => {
   event.respondWith(caches.open(CACHE_NAME).then(async cache => {
     const cached = await cache.match(event.request);
     if (cached) return cached;
-    if (event.request.mode === 'navigate' && url.pathname === new URL(self.registration.scope).pathname) return cache.match('./英语书架.html');
+    if (event.request.mode === 'navigate' && ['', 'index.html', '英语书架.html'].some(path => url.pathname === new URL(path,self.registration.scope).pathname)) return cache.match('./英语书架.html');
     return fetch(event.request);
   }));
 });

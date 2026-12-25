@@ -13,6 +13,7 @@ const server = http.createServer((req, res) => {
     ![
       '英语书架.html',
       'sw.js',
+      'index.html',
       'manifest.webmanifest',
       'apple-touch-icon.png',
       'icon-192.png',
@@ -359,7 +360,7 @@ async function run() {
     console.log('word card OK');
     await click('自主阅读 ﹀');
     await click('跟读练习');
-    await click('收藏');
+    if(!await ev('fav(id())'))await click('收藏');
     await click('录音');
     await wait("phase=='录音中'");
     await p.waitForTimeout(1100);

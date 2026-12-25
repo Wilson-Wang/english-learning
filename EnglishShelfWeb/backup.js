@@ -66,6 +66,7 @@ function checkBackup(data){
  const safe=k=>typeof k==='string'&&(k.startsWith('w:')?/^w:%5B[A-Za-z0-9%_.!()*~-]+%5D$/.test(k):sentence(k))
  check(data.app==='EnglishShelf'&&data.version===1&&Array.isArray(data.takes)&&Array.isArray(data.progress))
  const st=data.state,p=st.prefs
+ if(st.rules)check(validRules(st.rules)&&num(st.ruleTime))
  if(p.goal!==undefined)check(Number.isInteger(p.goal)&&p.goal>=1&&p.goal<=1440)
  if(st.pages!=null){
  check(record(st.pages))
@@ -78,6 +79,14 @@ function checkBackup(data){
  for(const [w,v] of Object.entries(st.words))check(w.startsWith('w:')&&safe(w)&&typeof v.text==='string'&&typeof v.meaning==='string'&&v.refs.every(sentence)&&num(v.time))
  for(const [k,v] of Object.entries(st.schedule))check(safe(k)&&num(v.stage)&&typeof v.due==='string'&&num(v.time))
  for(const [k,v] of Object.entries(st.events))check(/^[0-9a-f-]{36}$/.test(k)&&typeof v.date==='string'&&num(v.value)&&typeof v.type==='string')
+ for(const e of Object.values(st.events)){
+ if(e.ref)check(sentence(e.ref))
+ if(e.info)check(typeof e.info.text==='string'&&typeof e.info.meaning==='string')
+ if(['lookup','seen','tap','back','retake','miss','speech','auto','reactivate'].includes(e.type))check(safe(e.k))
+ if(e.type==='lookup')check(e.ref&&e.info)
+ if(e.type==='rules')check(validRules(e.config))
+ if(['auto','reactivate'].includes(e.type))check(Array.isArray(e.reasons)&&e.reasons.every(v=>typeof v==='string')&&num(e.score))
+ }
  for(const list of [st.session,st.retried])check(list==null||Array.isArray(list)&&list.every(safe))
  for(const x of data.progress)check(typeof x.seriesId==='string'&&typeof x.episodeId==='string'&&Number.isInteger(x.page)&&x.page>0&&num(x.time??0)&&num(x.sentence??0)&&num(x.pageCount??0)&&(x.pageCount??0)<=100000&&Number.isInteger(x.pageCount??0)&&Number.isInteger(x.sentence??0))
  data.takes.forEach((r,i)=>check(sentence(r.k)&&r.file==='audio/'+i+'.bin'&&num(r.time)&&num(r.duration)&&typeof r.type==='string'))
@@ -108,6 +117,7 @@ async function restoreAll(file){
  const st=data.state,p=st.prefs
  const chosen=st.settingsTime>=learn.settingsTime?p:packPrefs()
  const loaded={...learn,pages:{...st.pages,...learn.pages},prefs:{...chosen,fav:[...new Set([...S.fav,...p.fav])],done:[...new Set([...S.done,...p.done])]},events:{...st.events,...learn.events},words:{...learn.words},schedule:{...learn.schedule},session:learn.session?.length?learn.session:st.session,retried:learn.session?.length?learn.retried:st.retried,settingsTime:Math.max(st.settingsTime,learn.settingsTime)}
+ if(st.ruleTime>(learn.ruleTime||0)){loaded.rules=st.rules;loaded.ruleTime=st.ruleTime}
  for(const field of ['words','schedule'])for(const [k,v] of Object.entries(st[field])){
  const local=learn[field][k]
  if(!local||local.time<v.time)loaded[field][k]=v

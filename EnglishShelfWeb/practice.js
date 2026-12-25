@@ -182,6 +182,7 @@ function home() {
   return (
     top +
     '<div class="body">' +
+    shelfReminder()+
     (S.last
       ? `<div class="hero">${cover(a, 'hero-cover')}<article><b>继续阅读</b><h2>${names[a][e]}</h2><div class="sub">${titles[a]} · 第 ${e + 1} 集</div><div style="max-width:230px"> <progress value="${p + 1}" max="${eps[a][e].length}"></progress>${sub(`第 ${p + 1} / ${eps[a][e].length} 页　·　第 ${i + 1} 句`)}</div>${b('继续阅读', 'resumeBook()', 'primary', 'play')}</article></div>`
       : '') +
@@ -336,14 +337,15 @@ function star(k) {
 }
 function mark(k) {
   if (phase == '录音中') return toast('请先结束录音');
-  const previousDone=done(k);if (fav(k)) {
+  const previousDone=done(k),previous=learn.schedule[k];let removed;if (fav(k)) {
+    removed=eventLog('dismiss',k);delete learn.schedule[k]
     S.fav = S.fav.filter((x) => x != k);
     S.done = S.done.filter((x) => x != k);
   } else {S.fav.unshift(k);eventLog('favorite',k)}
   save();
   paint();
   if(fav(k))toast('已收藏')
-  else undoMessage('已取消收藏',()=>{S.fav.unshift(k);if(previousDone)S.done.push(k);save();paint()})
+  else undoMessage('已取消收藏',()=>{undoEvent(removed);if(previous)learn.schedule[k]=previous;S.fav.unshift(k);if(previousDone)S.done.push(k);save();paint()})
 }
 function renderList() {
   q('.search').value = search;
@@ -431,7 +433,7 @@ function prefs() {
     label('显示') +
     card(go('阅读背景与字号', 'options(5)')) +
     label('数据与存储') +
-    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v__VERSION__')) +
+    card(go('自动收藏与复习','discoveryPanel()')+go('导出学习分析','analysisPanel()')+go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v__VERSION__')) +
     label('学习数据仅保存在当前设备') +
     '</div>' +
     nav(3)

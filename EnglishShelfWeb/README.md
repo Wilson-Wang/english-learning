@@ -1,6 +1,6 @@
 # EnglishShelfWeb
 
-**v0.6.0**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](../Tools/textbook/教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，PDF 自动适配屏幕，点 PDF 空白处从头听整页，单击句子只听该句，长按单词查词，左滑下一页、右滑上一页。跟读默认不再听一次，自动进入下一页，不连续播放下一集。联网打开后自动检查更新，手动更新入口在「设置 → 关于英语书架」。
+**v0.7.0**　[打开正式站点](https://wilson-wang.github.io/english-learning/)。使用[新版 ZIP 规范](../Tools/textbook/教材包规范.md)。阅读页返回选集，选集页返回书架。上下栏常驻，PDF 自动适配屏幕，点 PDF 空白处从头听整页，单击句子只听该句，长按单词查词，左滑下一页、右滑上一页。跟读默认不再听一次，自动进入下一页，不连续播放下一集。联网打开后自动检查更新，手动更新入口在「设置 → 关于英语书架」。
 
 离线英语教材阅读 Web App，面向 iPad Safari 和添加到主屏幕后的独立 Web App。教材包是 ZIP；教材目录、剧集 PDF、逐页 MP3 和阅读进度保存在 IndexedDB。
 
@@ -56,3 +56,9 @@ npm test
 运行 `bash publish-pages.sh` 生成本地预览。推送网页改动到 `main` 后由 GitHub Actions 自动发布。iPad 联网启动后可检查更新。
 
 更完整的安装、离线验证和数据保管说明见 [`使用说明.md`](使用说明.md)。
+
+## 自动学习与离线验收
+
+- discovery.js 根据查词、主动点读、手动重录和抽查等本地事件计算分数。challenges.js 提供语境填空、插图遮挡、设备端可选语音识别和复习间隔调整。analysis-export.js 导出不含录音的分析 ZIP。
+- 教材制作时可将 AI 或人工校对的优质例句标成 `pageSentences[页码][句序].highlight = true`，短语继续使用 phrases。未标记的旧包按本地句型规则筛选，不请求在线模型。
+- 在安装 Playwright 和 Chromium 的环境运行 `node tests/discovery.browser.cjs`。测试使用本机临时 HTTP 服务、模拟麦克风和合成教材，等待 Service Worker 接管后断网，再检查跨日重启、学习、录音、抽查、导出和恢复。

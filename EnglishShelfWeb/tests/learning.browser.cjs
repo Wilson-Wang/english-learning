@@ -49,6 +49,8 @@ async function run(){
   await click('专项复习 · 1 条')
   assert.equal(await p.locator('.prompt').innerText(),'Hello.')
   await p.evaluate(()=>rateCard(0))
+  assert.equal(await p.locator(".prompt").innerText(),"Hello.")
+  await p.evaluate(()=>rateCard(2))
   await click('学习')
   assert.equal(await p.locator('.forecast strong').first().innerText(),'1')
   await click('继续阅读')

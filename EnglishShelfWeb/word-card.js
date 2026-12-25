@@ -3,7 +3,7 @@ wordDialog.className = 'word-card';
 wordDialog.setAttribute('aria-label', '单词学习');
 let currentWord, readingPause;
 
-function wordPanel(k, index, {savedKey, autoSave=false}={}) {
+function wordPanel(k, index, {savedKey}={}) {
   if (['准备麦克风…','录音中','保存中…'].includes(phase)) return;
   if (!wordDialog.open) {
     const running = !paused && !!(source || after);
@@ -15,7 +15,7 @@ function wordPanel(k, index, {savedKey, autoSave=false}={}) {
   const previous = wordKey(k,index,true)[0];
   const linked = !learn.words[key] && span.first===span.last && learn.words[previous]?.refs.includes(k);
   currentWord = { k,index,key:savedKey || (linked ? previous : key),info,r:item(k),span };
-  if (autoSave) storeWord();
+  if (!savedKey) observe('lookup',k,currentWord);
   renderWord();
   if (!wordDialog.open) wordDialog.showModal();
   positionWord();
@@ -118,13 +118,14 @@ function toggleWord() {
   const {key} = currentWord;
   const old = learn.words[key], plan = learn.schedule[key];
   if (!old) { storeWord(); return renderWord(); }
+  const removed=eventLog('dismiss',key);
   delete learn.words[key];
   delete learn.schedule[key];
   save();
   renderWord();
   q('.word-note').innerHTML = '已移出生词本 <button class="teal">撤销</button>';
   q('.word-note button').onclick = () => {
-    learn.words[key] = old;
+    undoEvent(removed);learn.words[key] = old;
     if (plan) learn.schedule[key] = plan;
     save();
     renderWord();

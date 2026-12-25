@@ -15,7 +15,7 @@ test('review progression, same-day retry, leap day, year and interval cap', () =
   let plan = gradePlan({}, 2, '2024-02-28');
   assert.equal(plan.due, '2024-02-29');
   assert.equal(gradePlan(plan, 2, '2024-02-28'), plan);
-  for (const n of [3, 7, 14, 30, 30, 30]) {
+  for (const n of [3, 7, 14, 30, 60, 60]) {
     const today = plan.due;
     plan = gradePlan(plan, 2, today);
     assert.equal(plan.due, day(n, new Date(today + 'T12:00:00')));
@@ -23,8 +23,8 @@ test('review progression, same-day retry, leap day, year and interval cap', () =
   assert.equal(plan.mastered, true);
   const fail = gradePlan(plan, 0, '2024-12-31');
   assert.equal(fail.due, '2025-01-01');
-  assert.equal(fail.stage, 4);
-  for (const grade of [0, 1, 2]) assert.equal(gradePlan(fail, grade, '2024-12-31').stage, 4);
+  assert.equal(fail.stage, 5);
+  for (const grade of [0, 1, 2]) assert.equal(gradePlan(fail, grade, '2024-12-31').stage, 5);
   assert.equal(gradePlan({}, 0, '2024-12-31').stage, 0);
 });
 test(

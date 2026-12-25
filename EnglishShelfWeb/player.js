@@ -147,7 +147,7 @@ function sound(buf, start, end, speed, done, t, el,whole,begin, retry = true) {
     update();
   }
 }
-async function listen(k, mine, whole, done, el, offset = 0) {
+async function listen(k, mine, whole, done, el, offset = 0, action) {
   let t = serial,
     r = item(k);
   try {
@@ -158,6 +158,9 @@ async function listen(k, mine, whole, done, el, offset = 0) {
     let start = el && !mine ? r.start : bounds.start,
       end = Math.min(buf.duration, el && !mine ? r.end : bounds.end);
     if (end <= start) throw Error('时间轴超出音频');
+    if(action&&view==='read'&&!origin){
+      if(action==='tap')observe(action,k);else eventLog(action,k)
+    }
     sound(buf, start + offset, end, mine ? C.voiceRate||1 : S.playback[effective()].speed, done, t, el,whole,start);
   } catch {
     if (t == serial) fail('播放失败，请重试或检查教材音频');
@@ -175,7 +178,7 @@ function finish() {
 function demo(whole=false) {
   halt();
   status('正在听原音');
-  listen(id(), false, whole, finish);
+  listen(id(), false, whole, finish,null,0,whole?'pagePlay':'tap');
 }
 function waitFor(seconds, cb) {
   let end = performance.now() + seconds * 1000,
@@ -274,6 +277,7 @@ function run(position = 0) {
     },
     null,
     position,
+    m?'autoPlay':'pagePlay',
   );
 }
 function postRead() {
@@ -338,7 +342,9 @@ function step(d, auto = false) {
     at = Math.max(0, at + d);
     loadReview();
   } else {
+    const before=I;
     I = Math.max(0, Math.min(lines[page()].length - 1, I + d));
+    if(!auto&&I!==before)observe(d<0?'back':'forward',id());
     remember();
     paint();
   }
@@ -452,7 +458,7 @@ function coach() {
         b('取消', 'finish()'),
       )
     : waiting
-      ? row(b('重新听', 'start()', 'soft'), b('我读完了', 'skipWait()', 'primary', 'done'))
+      ? row(b('重新听', "if(seg())observe('tap',id());start()", 'soft'), b('我读完了', 'skipWait()', 'primary', 'done'))
       : phase == '准备继续'
         ? b('立即继续', 'skipWait()', 'soft')
         : seg()
@@ -544,6 +550,7 @@ async function erase(k) {
 async function record(auto) {
   if (!auto) halt();
   let k = id(),
+    isRetake=!!clips[k],
     t = serial,
     parts = [];
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder)
@@ -577,7 +584,8 @@ async function record(auto) {
         if (t != serial) return;
         if (buf.duration < 0.35 || !buf.getChannelData(0).some((x) => Math.abs(x) > 0.012))
           return fail('没有听清，请再录一次。原录音已保留');
-        await write(k, { blob, time: Date.now(), duration: buf.duration });eventLog('take',k);
+        await write(k, { blob, time: Date.now(), duration: buf.duration });eventLog('take',k,1,undefined,{auto,duration:buf.duration});
+        if(!auto&&isRetake)observe('retake',k);
         if (t != serial) return;
         toast('已保存最新录音');
         if (auto && C.compare) pair(nextRound);
@@ -587,7 +595,7 @@ async function record(auto) {
         if (t == serial) fail('保存失败，原录音已保留');
       }
     };
-    let voicedAt=0;mr.start();
+    let voicedAt=0;mr.start();if(localSpeechEnabled&&view==='read'&&!origin&&(!auto||seg()))localReader(mic,k);
     status('录音中');
     function draw() {
       let el = q('#live');

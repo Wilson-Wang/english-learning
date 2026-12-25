@@ -159,7 +159,7 @@ async function displayPDF() {
     await renderJob.promise;
     if (ticket !== drawId) return;
     canvas = target;
-    show();
+    show();discoveryPage();
   } catch (err) {
     if (ticket !== drawId) return;
     releasePDF();
