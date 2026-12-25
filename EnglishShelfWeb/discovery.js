@@ -185,12 +185,16 @@ function shelfReminder(){
  collectHighlights(events)
  if(learn.snooze===day())return ''
  const pending=activeBatch(),keys=pending.length?pending:todayQueue()
- const words=keys.filter(k=>learn.words[k]).length
- const quiz=quizSource()
- if(!keys.length&&!quiz)return ''
- return card('<div class="pad stack"><strong>'+(keys.length?'今日复习 · '+words+' 个词语，'+(keys.length-words)+' 个句子':'今天的小挑战')+'</strong>'+
- row(keys.length?b(pending.length?'继续复习':'开始今日复习',pending.length?'plan()':'batch(todayQueue())','primary','play'):'',
- quiz?b('抽查一句','quickQuiz()','soft'):'',b('今天先阅读','learn.snooze=day();save();paint()','teal'))+'</div>')
+ if(keys.length)return b((pending.length?'继续复习':'今日复习')+'<span>'+keys.length+'</span>',
+  pending.length?'plan()':'batch(todayQueue())','today','clock',pending.length?'继续复习':'开始今日复习')
+ if(quizSource())return b('抽查一句','quickQuiz()','today challenge','clock')
+ return !due().length&&events.some(e=>e.type==='review'&&e.date===day())?b('今日已完成',"route('list')",'today','done'):''
+}
+function todayMenu(){
+ const hidden=learn.snooze===day()
+ sheet('今日学习',card((quizSource()?go('抽查一句','quickQuiz()','故事填空'):'')+
+  go(hidden?'显示今日复习':'今天先阅读',`learn.snooze=${hidden?"''":"day()"};save();closeSheet();paint()`,hidden?'恢复提醒':'暂缓提醒')+
+  go('查看学习情况',"route('stats')")))
 }
 function discoveryPanel(){
  const c=rules(),log=Object.values(learn.events),changes=Object.entries(learn.events).filter(([,e])=>e.type==='rules').map(([uuid,e])=>({...e,uuid}))

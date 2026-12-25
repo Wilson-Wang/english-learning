@@ -1,4 +1,4 @@
-let lastPrefs='',learn={words:{},schedule:{},events:{},session:null,settingsTime:0},period=7,revealed=false,wordFilter='',lastAction=Date.now(),lastTick=Date.now(),pendingSeconds=0,timeKind='',timeKey=''
+let lastPrefs='',learn={words:{},schedule:{},events:{},session:null,settingsTime:0},period=7,revealed=false,lastAction=Date.now(),lastTick=Date.now(),pendingSeconds=0,timeKind='',timeKey=''
 const packPrefs=()=>({goal:S.goal,cfg:C,mode:S.mode,fav:S.fav,done:S.done,sort:S.sort,playback:S.playback})
 const byItem=new Map()
 function indexEvent(e){
@@ -144,10 +144,11 @@ function stats(){
   return `<button aria-label="${text}" onclick="toast('${text}')"><i style="height:${value/peak*94}px"></i>${period<=7||i%5===0||i===period-1?date.slice(-2):'&nbsp;'}</button>`
  }).join('')
  const distribution=Object.entries(activities).map(([k,t])=>bar(t,sub(studyDuration(total(k))+' · '+(duration?Math.round(total(k)/duration*100):0)+'%'))+`<progress max="${duration||1}" value="${total(k)}"></progress>`).join('')
- return header('我的学习')+'<div class="body narrow dashboard">'+
- '<section class="study-goal">'+bar('<strong>今日学习 · '+pct+'%</strong>',b('调整目标','editGoal()'))+
- '<h2>'+studyDuration(todayTime)+' / '+goal+' 分钟</h2><progress max="100" value="'+pct+'"></progress>'+
- sub('连续学习 '+s.streak+' 天 · 累计 '+daily.size+' 天')+bar(advice[0],b(advice[1],advice[2],'soft'))+'</section>'+
+ return pageHeader('我的学习',b('调整目标','editGoal()','soft','gear'))+'<div class="body narrow dashboard">'+
+ '<section class="study-goal">'+progressRing(pct,100,pct+'%')+
+ '<div class="review-copy"><h2>今天学习了 '+studyDuration(todayTime)+'</h2>'+
+ sub('目标 '+goal+' 分钟 · 连续学习 '+s.streak+' 天 · 累计 '+daily.size+' 天')+'</div>'+
+ b(advice[1],advice[2],'primary')+'</section>'+sub(advice[0])+
  '<div class="study-grid">'+card(bar('<div><strong>待复习 '+waiting.length+' 条</strong><br>'+sub('生词 '+words+' · 句子 '+(waiting.length-words))+'<br>'+sub('今日已复习 '+s.reviewed.size+' 条')+'</div>',b(left?'继续本轮':waiting.length?'选一组':'自由练习',left||waiting.length?'plan()':"route('list')",'teal'),'pad'))+
  card(bar(last?'<div><strong>'+titles[last[0]]+'</strong><br>'+sub('第 '+(last[1]+1)+' 集 · 第 '+(last[2]+1)+' 页')+'</div>':'从教材开始',b(last?'继续阅读':'选教材',resume,'teal'),'pad'))+'</div>'+
  label('学习概览')+options([[1,'今天'],[7,'近 7 天'],[30,'近 30 天']],period,'period')+
@@ -175,9 +176,21 @@ function due(){
  return [...S.fav,...Object.keys(learn.words)].filter(k=>ref(k)&&!done(k)&&!learn.schedule[k]?.mastered&&(learn.schedule[k]?.due||'')<=day()).sort((a,z)=>(learn.schedule[a]?.due||'9999').localeCompare(learn.schedule[z]?.due||'9999'))
 }
 function activeBatch(){return learn.session?.filter(k=>ref(k))||[]}
+function progressRing(value,total,text){
+ return `<div class="progress-ring" style="--portion:${total?100*value/total:0}%"><b>${text}</b></div>`
+}
 function reviewBar(){
- const n=due().length
- return '<div class="body narrow reviewbar">'+card(bar('<div><h3>间隔复习</h3>'+sub(n+' 条可复习 · 按自己的节奏来')+'</div>',row(b('生词本','vocab()','soft','book'),b(activeBatch().length?'继续复习':'选一组','plan()','primary')),'pad'))+'</div>'
+ const left=activeBatch().length,waiting=todayQueue()
+ const completed=Object.values(learn.events).filter(e=>e.type==='review'&&e.date===day()).length
+ const available=due().length,remaining=left||Math.min(Math.max(0,rules().daily-completed),available)
+ const count=left||waiting.length
+ const message=left?'本轮剩余 '+left+' 条':count?'还有 '+remaining+' 条 · 本组约 '+Math.ceil(count*.6)+' 分钟':
+  available?'当前还有 '+available+' 条，可自行选组':'今天没有到期内容，可以自由练习'
+ return `<section class="reviewbar">
+  ${progressRing(completed,completed+remaining,completed+'/'+(completed+remaining))}
+  <div class="review-copy"><h2>今日复习</h2>${sub(message)}</div>
+  ${left||available?b(left?'继续复习':count?'开始复习':'选一组',left||!count?'plan()':'batch(todayQueue())','primary','play'):''}
+ </section>`
 }
 function plan(){
  const left=activeBatch()
@@ -185,12 +198,30 @@ function plan(){
  if(!due().length)return toast('暂无到期条目，可自由复习下方的收藏')
  sheet('想练几条？',card([...new Set([5,10,due().length].filter(n=>n<=due().length))].map(n=>go(n==due().length?'全部 · '+n+' 条':n+' 条',`batch(due().slice(0,${n}))`)).join('')))
 }
-function batch(keys){if(!keys.length)return toast('暂无可复习条目');learn.retried=[];learn.session=keys;reviewHint=false;revealed=false;save();route('cards')}
+let undoReview=null
+function batch(keys){
+ if(!keys.length)return toast('暂无可复习条目')
+ if(activeBatch().length&& !confirm('开始新一组？将替换未完成的练习，保留已记录的评分。'))return
+ learn.retried=[];learn.session=keys;learn.batchCount=0
+ toast('');undoReview=null;reviewHint=false;revealed=false;save();route('cards')
+}
 function cards(){
- const [k,...rest]=activeBatch()
+ const [k,...rest]=activeBatch(),count=learn.batchCount||0,total=count+rest.length+1
  const w=learn.words[k],r=item(ref(k)),why=autoReason(k)
- return header('间隔复习',b('稍后继续',"route('list')",'','back'),sub('剩余 '+(rest.length+1)+' 条'))+'<div class="body narrow">'+card('<div class="pad stack">'+sub(titles[r.a]+' · '+names[r.a][r.e])+'<h2 class="prompt">'+(w&&!revealed?cloze(r.k,w.text):w?h(w.text):r.text)+'</h2>'+(why?sub(h(why.reasons.join(' · '))):'')+
- (revealed?(w?'<h3>'+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3><p>'+r.text+'</p>':'')+row(b('再听一次',`preview('${r.k}')`,'soft','sound'))+row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i==2?'primary':'soft'))):sub(w?'回想空缺的词语，再听原音':'试着读一遍，再听原音')+b('听提示',`reviewHint=true;preview('${r.k}')`,'soft')+b('听例句 · 看答案',`revealed=true;paint();preview('${r.k}')`,'primary','sound'))+b('跳过','rateCard(-1)','teal')+'</div>')+'</div>'
+ const prompt=revealed?r.text:w?cloze(r.k,w.text):r.regions?.length?'看图，试着说出这句话':r.text
+ const title=header('今日复习',b('稍后继续',"route('list')",'','back'),undoReview?b('撤销','undoReview()','teal'):'')
+ return title+`<div class="review-deck">
+  <div class="bar"><progress value="${count}" max="${total}"></progress><b>${count+1} / ${total}</b></div>
+  <section class="card stack">
+   ${sub(titles[r.a]+' · 第 '+(r.e+1)+' 集 · 第 '+(r.p+1)+' 页')}
+   ${!revealed&&r.regions?.length?'<canvas id="review-image" hidden></canvas>':''}
+   <h2 class="prompt">${prompt}</h2>
+   ${revealed&&w?'<h3 class="teal">'+h(w.text)+' · '+h(savedWord(r.k,k).meaning||'暂无本句释义')+'</h3>':''}
+   ${revealed&&why?sub(h(why.reasons.join(' · '))):''}
+   ${row(b(revealed?'再听一次':'听原句',`${revealed?'':'reviewHint=true;'}preview('${r.k}')`,'teal','sound'),b('跳过','rateCard(-1)','sub'))}
+   ${revealed?row(...['再练练','有点难','记住了'].map((t,i)=>b(t,`rateCard(${i})`,i===2?'primary':i===1?'soft':'red'))):
+    b('查看答案',`revealed=true;paint();preview('${r.k}')`,'primary')}
+  </section></div>`
 }
 function rateCard(g){
  halt()
@@ -206,12 +237,21 @@ function rateCard(g){
  if(!g&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
  events.push(eventLog('review',k,1,g,{ref:ref(k),hinted,planned:old?.due,previous:old?.reviewed,next:schedule.due,stage:schedule.stage,steps,config:rules()}))
  }
- learn.session=rest;revealed=false;save()
- if(rest.length)paint();else route('list')
- toast((rest.length?'已记录':'本轮结束')+'　撤销')
- const t=q('#toast');t.style.pointerEvents='auto';t.onclick=()=>{
- halt();if(old)learn.schedule[k]=old;else delete learn.schedule[k]
- S.done=S.done.filter(x=>x!==k);if(wasDone)S.done.push(k);learn.session=prev;learn.retried=retried;for(const e of events)undoEvent(e);save();revealed=false;route('cards');toast('已撤销')}
+ const count=learn.batchCount||0
+ learn.batchCount=count+1;learn.session=rest;revealed=false;save()
+ undoReview=()=>{
+  halt();if(old)learn.schedule[k]=old;else delete learn.schedule[k]
+  S.done=S.done.filter(x=>x!==k);if(wasDone)S.done.push(k)
+  learn.session=prev;learn.retried=retried;learn.batchCount=count
+  for(const e of events)undoEvent(e)
+  undoReview=null;reviewHint=hinted;revealed=g>=0;save();route('cards');toast('已撤销')
+ }
+ if(rest.length)paint()
+ else{
+  const undo=undoReview
+  route('list')
+  undoMessage('本轮结束',undo)
+ }
 }
 function tokens(k){
  const r=item(k)
@@ -235,24 +275,12 @@ function undoMessage(message,fn){
  const t=q('#toast');t.style.pointerEvents='auto';t.onclick=()=>{fn();toast('已撤销')}
 }
 function jumpExample(k){const r=item(k);B=r.a;enter(r.e,r.p,r.i)}
-function vocab(){
- sheet('我的生词',row(b('复习生词',"batch(Object.keys(learn.words).filter(w=>ref(w)))",'primary'))+'<input class="search" placeholder="搜索单词、释义或教材" oninput="wordFilter=this.value.toLowerCase();wordRows()"><div id="wordRows"></div>')
- wordFilter='';wordRows()
-}
 function savedWord(k,w){
  const list=tokens(k)
  const idx=list.findIndex((_,i)=>wordKey(k,i)[0]===w)
  if(idx>=0)return {idx,meaning:wordKey(k,idx)[1].meaning||learn.words[w].meaning}
  const old=list.findIndex((text,i)=>wordKey(k,i,true)[0]===w||text.toLowerCase()===learn.words[w].text.toLowerCase())
  return {idx:old,meaning:old<0?learn.words[w].meaning:wordKey(k,old)[1].meaning||learn.words[w].meaning}
-}
-function wordRows(){
- q('#wordRows').innerHTML=card(Object.entries(learn.words).map(([w,v])=>{
- const k=ref(w);if(!k)return ''
- const r=item(k),{idx,meaning}=savedWord(k,w)
- if(idx<0||!(v.text+meaning+titles[r.a]).toLowerCase().includes(wordFilter))return ''
- return go(h(v.text)+' · '+h(meaning),`wordPanel('${k}',${idx},{savedKey:'${w}'})`,learn.schedule[w]?.mastered?'已掌握':titles[r.a])
- }).join('')||label('长按教材中的词，或在句子目录中选词收藏'))
 }
 function resetEpisode(a){sheet('重置阅读位置',card(names[a].map((n,e)=>go(n,`clearProgress(${a},${e})`)).join('')))}
 async function clearProgress(a,e){
@@ -269,5 +297,6 @@ function completePage(){
  if(!seen.includes(P))seen.push(P)
  if(Object.keys(ep.pageAudio).every(n=>seen.includes(+n-1))){
  learn.pages[k]=[];remember(true);eventLog('complete',k)
- }else save()
+ }
+ save()
 }

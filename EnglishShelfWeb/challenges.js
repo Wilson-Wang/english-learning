@@ -46,10 +46,12 @@ async function quizPicture(r,target){
   doc=await pdf.getDocument({data:new Uint8Array(await file.arrayBuffer()),useSystemFonts:true}).promise
   const sheet=await doc.getPage(r.p+1),size=sheet.getViewport({scale:1})
   const viewport=sheet.getViewport({scale:800/Math.max(size.width,size.height)})
-  target.width=viewport.width;target.height=viewport.height
+  const top=Math.min(...r.regions.map(box=>box[1]))
+  const crop=top>.55&&ep.pageSentences[r.p+1].length===1
+  target.width=viewport.width;target.height=viewport.height*(crop?top:1)
   const ctx=target.getContext('2d')
   await sheet.render({canvasContext:ctx,viewport}).promise
-  for(const box of r.regions)ctx.fillRect(box[0]*target.width,box[1]*target.height,box[2]*target.width,box[3]*target.height)
+  if(!crop)for(const box of r.regions)ctx.fillRect(box[0]*target.width,box[1]*target.height,box[2]*target.width,box[3]*target.height)
   target.hidden=false
  }catch{target.replaceWith('插图不可用，请听原句')}finally{if(doc)await doc.destroy()}
 }

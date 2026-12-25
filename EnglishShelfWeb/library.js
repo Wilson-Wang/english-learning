@@ -141,8 +141,10 @@ async function displayPDF() {
     if (doc.numPages !== pages.length) {
       while (pages.length < doc.numPages) pages.push(lines.push([]) - 1);
       pages.length = doc.numPages;
-      P = Math.min(P, pages.length - 1);
-      I = 0;
+      if(P>=pages.length){
+        P=pages.length-1;
+        I=0;
+      }
       remember();
       paint();
       return;

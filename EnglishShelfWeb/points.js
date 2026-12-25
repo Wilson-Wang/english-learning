@@ -120,7 +120,7 @@ function directory(){
 function jumpPage(){const n=+q('#jump').value;if(!Number.isInteger(n)||n<1||n>eps[B][E].length)return toast('请填写有效页码');closeSheet();move(n-1-P,false)}
 function readerTools(){
  const sentence=q('.coach .sentence')
- if(sentence){sentence.onclick=()=>sentenceMenu(I);sentence.setAttribute('role','button');sentence.tabIndex=0}
+ if(sentence&&!sentence.querySelector("button")){sentence.onclick=()=>sentenceMenu(I);sentence.setAttribute('role','button');sentence.tabIndex=0}
  const count=q('.coach .row span.teal')
  if(count){count.onclick=directory;count.setAttribute('role','button')}
 
@@ -159,8 +159,10 @@ function extras(){
  ['深色外观','dark'],['跟随系统外观','system'],['学习时保持常亮','awake'],['每 20 分钟提醒休息','breaks'],['录音结束自动裁剪静音','trim'],['读完自动停止录音','silence'],['回听录音音量均衡','gain'],['对比时先听录音','mineFirst']
  ].map(([name,k])=>b(name+'<i class="switch"></i>',`C.${k}=!C.${k};save();extras();applyDisplay()`,'cell '+(C[k]?'yes':''),'',name)).join(''))+label('我的录音回听速度')+row(...[.75,1,1.2].map(v=>b(v+'×',`C.voiceRate=${v};save();extras()`,(C.voiceRate||1)==v?'primary':'soft'))))
 }
+const darkScheme=matchMedia('(prefers-color-scheme: dark)')
+darkScheme.addEventListener('change',applyDisplay)
 function applyDisplay(){
- document.body.classList.toggle('night',C.system?matchMedia('(prefers-color-scheme: dark)').matches:!!C.dark)
+ document.body.classList.toggle('night',C.system?darkScheme.matches:!!C.dark)
  document.body.style.setProperty('--panel',(C.panel||38)+'%')
 }
 setInterval(async()=>{

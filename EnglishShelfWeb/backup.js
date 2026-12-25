@@ -66,6 +66,7 @@ function checkBackup(data){
  const safe=k=>typeof k==='string'&&(k.startsWith('w:')?/^w:%5B[A-Za-z0-9%_.!()*~-]+%5D$/.test(k):sentence(k))
  check(data.app==='EnglishShelf'&&data.version===1&&Array.isArray(data.takes)&&Array.isArray(data.progress))
  const st=data.state,p=st.prefs
+ if(st.batchCount!=null)check(Number.isSafeInteger(st.batchCount)&&st.batchCount>=0)
  if(st.rules)check(validRules(st.rules)&&num(st.ruleTime))
  if(p.goal!==undefined)check(Number.isInteger(p.goal)&&p.goal>=1&&p.goal<=1440)
  if(st.pages!=null){
@@ -116,7 +117,12 @@ async function restoreAll(file){
  const progress=data.progress.filter(x=>!old.some(o=>o.seriesId===x.seriesId&&o.episodeId===x.episodeId&&(o.time||0)>=(x.time||0)))
  const st=data.state,p=st.prefs
  const chosen=st.settingsTime>=learn.settingsTime?p:packPrefs()
- const loaded={...learn,pages:{...st.pages,...learn.pages},prefs:{...chosen,fav:[...new Set([...S.fav,...p.fav])],done:[...new Set([...S.done,...p.done])]},events:{...st.events,...learn.events},words:{...learn.words},schedule:{...learn.schedule},session:learn.session?.length?learn.session:st.session,retried:learn.session?.length?learn.retried:st.retried,settingsTime:Math.max(st.settingsTime,learn.settingsTime)}
+ const pages={...st.pages,...learn.pages}
+ for(const x of progress){
+  const id=JSON.stringify([x.seriesId,x.episodeId])
+  if(st.pages?.[id])pages[id]=st.pages[id]
+ }
+ const loaded={...learn,pages,prefs:{...chosen,fav:[...new Set([...S.fav,...p.fav])],done:[...new Set([...S.done,...p.done])]},events:{...st.events,...learn.events},words:{...learn.words},schedule:{...learn.schedule},session:learn.session?.length?learn.session:st.session,batchCount:learn.session?.length?learn.batchCount:st.batchCount,retried:learn.session?.length?learn.retried:st.retried,settingsTime:Math.max(st.settingsTime,learn.settingsTime)}
  if(st.ruleTime>(learn.ruleTime||0)){loaded.rules=st.rules;loaded.ruleTime=st.ruleTime}
  for(const field of ['words','schedule'])for(const [k,v] of Object.entries(st[field])){
  const local=learn[field][k]

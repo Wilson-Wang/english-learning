@@ -3,10 +3,10 @@ wordDialog.className = 'word-card';
 wordDialog.setAttribute('aria-label', '单词学习');
 let currentWord, readingPause;
 
-function wordPanel(k, index, {savedKey}={}) {
+function wordPanel(k, index, {savedKey,silent=false}={}) {
   if (['准备麦克风…','录音中','保存中…'].includes(phase)) return;
   if (!wordDialog.open) {
-    const running = !paused && !!(source || after);
+    const running = isStudy() && !paused && !!(source || after);
     if (running) toggle();
     readingPause = { running, paused, round };
   }
@@ -19,7 +19,7 @@ function wordPanel(k, index, {savedKey}={}) {
   renderWord();
   if (!wordDialog.open) wordDialog.showModal();
   positionWord();
-  if (C.wordAudio !== false) playWord(1);
+  if (!silent && C.wordAudio !== false) playWord(1);
 }
 
 function positionWord() {
@@ -49,11 +49,11 @@ function closeWord(restore=true) {
   q('.word-focus')?.classList.remove('word-focus');
   const saved = readingPause;
   currentWord = readingPause = null;
-  if (q('#wordRows')) wordRows();
+  if (view==='list')paint();
   if (!restore || !saved.paused || document.hidden) return;
   round = saved.round;
   paused = saved.paused;
-  if (saved.running) toggle();
+  if (isStudy() && saved.running) toggle();
   else status('已暂停');
 }
 wordDialog.oncancel = e => { e.preventDefault(); closeWord(); };
@@ -73,19 +73,22 @@ wordDialog.onclick = e => {
   closeWord();
 };
 
+function markedExample(k,index){
+  const span=wordKey(k,index)[2],text=unpackKey(k)[4]
+  let offset=0,start
+  for(const [i,token] of tokens(k).slice(0,span.last+1).entries()){
+    const at=text.toLowerCase().indexOf(token.toLowerCase(),offset)
+    if(at<0)return h(text)
+    if(i===span.first)start=at
+    offset=at+token.length
+  }
+  return h(text.slice(0,start))+'<mark>'+h(text.slice(start,offset))+'</mark>'+h(text.slice(offset))
+}
 function renderWord() {
-  const {k,key,info,span} = currentWord;
+  const {k,key,info,span,index} = currentWord;
   const saved = learn.words[key];
   const meaning = info.meaning;
-  const text = JSON.parse(decodeURIComponent(k))[4];
-  let offset = 0, start, sentence = h(text);
-  for (const [i,token] of tokens(k).slice(0,span.last+1).entries()) {
-    const at = text.toLowerCase().indexOf(token.toLowerCase(),offset);
-    if (at<0) break;
-    if (i===span.first) start=at;
-    offset = at+token.length;
-    if (i===span.last) sentence = h(text.slice(0,start))+'<mark>'+h(text.slice(start,offset))+'</mark>'+h(text.slice(offset));
-  }
+  const sentence=markedExample(k,index)
   wordDialog.innerHTML = `
     <div class="word-head">
       ${b('', 'toggleWord()', 'word-star '+(saved?'saved':''),'star',saved?'取消收藏':'收藏生词',!!saved)}
@@ -138,7 +141,7 @@ function stopWordAudio() {
 }
 async function playWord(rate) {
   stopWordAudio();
-  const {k,index,r,info} = currentWord, t = serial;
+  const t = serial;
   q('.word-feedback').textContent = '';
   const button = wordDialog.querySelector(rate?'.normal':'.example');
   button.classList.add('sounding');
@@ -148,7 +151,15 @@ async function playWord(rate) {
     end();
     q('.word-feedback').textContent = rate?'单词发音不可用，请听例句':'例句播放失败，请重试';
   };
-  const {first,last} = currentWord.span;
+  return playWordAudio(currentWord,rate,t,end,failed)
+}
+function speakSaved(k,index){
+ stopWordAudio()
+ const [,info,span]=wordKey(k,index),t=serial
+ return playWordAudio({k,r:item(k),info,span},1,t,()=>{},()=>{if(t===serial)preview(k)})
+}
+async function playWordAudio({k,r,info,span},rate,t,end,failed){
+  const {first,last} = span;
   const word = {start:r.words?.[first]?.start,end:r.words?.[last]?.end};
   try {
     if (!rate || word?.end>word?.start) {

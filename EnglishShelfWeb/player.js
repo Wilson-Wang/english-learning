@@ -469,8 +469,27 @@ function coach() {
               mine ? b('对比', 'compareSheet()', 'soft', 'bars') : '',
             )
           : '';
-  return `<section class="coach card">${!compact && !reviewing() ? bar(star(k), '<div class="sentence">' + r.text + '</div>' + (mine ? b('', 'playMine()', 'teal', 'bars', '我的录音') : '<span style="width:44px"></span>')) : ''}
-${row(!reviewing() && !compact ? b('上一句', I ? 'step(-1)' : '', '', 'back') : '', `<span class="${recording ? 'red' : 'teal'}">${phase || (!compact ? '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句' : '点空白听整页 · 点句听原音 · 长按查词')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`, waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '', !reviewing() && !compact ? b('下一句', I < lines[page()].length - 1 ? 'step(1)' : '', '', 'next') : '', buttons)}</section>`;
+  if (!compact && !reviewing()) {
+    const text=unpackKey(k)[4]
+    let offset=0, sentence=''
+    for (const [index,token] of tokens(k).entries()) {
+      const at=text.toLowerCase().indexOf(token.toLowerCase(),offset)
+      if(at<0)break
+      sentence+=h(text.slice(offset,at))+`<button onclick="wordPanel('${k}',${index})">${h(text.slice(at,at+token.length))}</button>`
+      offset=at+token.length
+    }
+    return `<section class="coach card follow">
+      ${bar(star(k),b(I+1+' / '+lines[page()].length+' 句','sentenceMenu(I)','teal')+(mine?b('','playMine()','teal','bars','我的录音'):'<span style="width:44px"></span>'))}
+      <div class="sentence">${sentence+h(text.slice(offset))}</div>
+      ${row(b('上一句',I?'step(-1)':'','','back'),'<span class="teal">'+(phase||'跟读')+(effective()==2&&C.count>1?' · 第 '+round+' 轮':'')+'</span>',b('下一句',I<lines[page()].length-1?'step(1)':'','','next'))}
+      ${waiting||recording||phase=='准备继续'?'<span class="clock"></span>':''}
+      ${buttons}</section>`
+  }
+  return `<section class="coach card">${row(
+    `<span class="${recording ? 'red' : 'teal'}">${phase || (compact ? '点空白听整页 · 点句听原音 · 长按查词' : '第 ' + (I + 1) + ' / ' + lines[page()].length + ' 句')}${effective() == 2 && C.count > 1 ? ' · 第 ' + round + ' 轮' : ''}</span>`,
+    waiting || recording || phase == '准备继续' ? '<span class="clock"></span>' : '',
+    buttons
+  )}</section>`;
 }
 function study() {
   let rev = reviewing(),
@@ -496,7 +515,7 @@ function study() {
     : m == 4
       ? `<div class="deck stack">${cover(B, 'med')}<h2>${names[B][E]}</h2>${sub(titles[B] + ' · 第 ' + (E + 1) + ' 集')}<progress id="audioProgress" max="1" value="0"></progress>${phase || '纯听模式'}${b('返回图文', 'audioPosition=currentPosition();selectMode(C.previousMode||0)', 'soft', 'book')}${b(sleepAt > 0 ? Math.ceil((sleepAt - Date.now()) / 60000) + ' 分钟' : sleepAt ? '本集结束' : '定时', 'sleepMenu()', 'soft', 'clock')}</div>`
       : `<div class="paperbox"><article class="paper">正在打开教材…</article></div>${coach()}`;
-  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || canPageForward() ? 'move(1)' : '', '', 'next', '下一个'))}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</footer></section>`;
+  return `<section id="study" class="${!rev && tall && m != 4 ? 'portrait' : ''}">${top}<div class="stage">${center}</div><footer>${b((rev ? reviews : modes)[m] + ' ﹀', 'chooseMode()', 'soft')}${row(b('', (rev ? at : P) ? 'move(-1)' : '', '', 'back', '上一个'), b('', 'start()', '', 'repeat', '重播'), play, b('', rev || canPageForward() ? 'move(1)' : '', '', 'next', '下一个'))}<div class="speed">${!rev&&m!=4?`<input type="range" min="1" max="${n}" value="${P+1}" aria-label="翻页" onchange="move(+this.value-1-P,false)" ${n<2||phase=='录音中'?'disabled':''}>`:''}${b(S.playback[effective()].speed + '×', `options(${m})`, 'soft')}</div></footer></section>`;
 }
 setInterval(() => {
   let p = q('#audioProgress');

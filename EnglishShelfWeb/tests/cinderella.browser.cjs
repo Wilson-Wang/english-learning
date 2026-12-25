@@ -393,9 +393,9 @@ async function run() {
     await click('返回');
     await click('书架');
     await click('练习');
-    await click('选一组');
+    await click('复习选项');await click('选一组');
     await p.locator('dialog .cell').first().click();
-    await click('听例句 · 看答案');
+    await click('查看答案');
     await click('记住了');
     await click('稍后继续');
     await click('学习');
