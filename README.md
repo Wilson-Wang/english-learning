@@ -56,6 +56,8 @@ npm test
 
 ## 发布网页
 
-网页资源只在 `EnglishShelfWeb/` 维护。运行 `bash EnglishShelfWeb/publish-pages.sh` 在系统临时目录生成可预览的静态站点。加上 `--deploy` 会将这八个文件单独发布到 `gh-pages` 分支。
+网页资源只在 `EnglishShelfWeb/` 维护。运行 `bash EnglishShelfWeb/publish-pages.sh` 在系统临时目录生成可预览的静态站点。
 
-首次迁移时先推送 `gh-pages`，再将 GitHub Pages 的来源切换到该分支的根目录，确认站点正常后再将删除旧 `docs/` 的改动推送至 main。
+仅保留 `main` 分支。推送网页改动到 `main` 后，GitHub Actions 的 Publish English Shelf 工作流自动发布 Pages。
+
+在 `EnglishShelfWeb/` 中，每次发布新功能运行一次 `npm run release:feature` 递增次版本，纯修复运行 `npm run release:fix` 递增补丁版本。普通构建和文档调整保持版本不变。版本由 `package.json` 统一管理，构建后将生成文件与功能一起提交。

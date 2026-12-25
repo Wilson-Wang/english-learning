@@ -53,6 +53,6 @@ npm install
 npm test
 ```
 
-修改 `英语书架.html`、`app.js`、`core.js` 或图标等离线资源后，运行 `bash publish-pages.sh`，再将静态文件部署到 HTTPS 网站。iPad 主屏幕应用联网启动并更新后即可使用新版本。
+运行 `bash publish-pages.sh` 生成本地预览。推送网页改动到 `main` 后由 GitHub Actions 自动发布。iPad 联网启动后可检查更新。
 
 更完整的安装、离线验证和数据保管说明见 [`使用说明.md`](使用说明.md)。

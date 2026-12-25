@@ -1,1 +1,12 @@
-{"private":true,"scripts":{"test":"node --test tests/*.test.cjs"},"devDependencies":{"fake-indexeddb":"^6.2.5"}}
+{
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "release:feature": "npm version minor --no-git-tag-version && node build.cjs",
+    "release:fix": "npm version patch --no-git-tag-version && node build.cjs"
+  },
+  "devDependencies": {
+    "fake-indexeddb": "^6.2.5"
+  },
+  "version": "0.6.0"
+}
