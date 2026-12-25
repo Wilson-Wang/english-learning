@@ -773,10 +773,6 @@ nav{gap:clamp(0px,6vw,100px)}
 nav button{padding:0 12px}
 .reviewbar{padding-bottom:0}
 .reviewbar+.body{padding-top:14px}
-.metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
-.trend{display:flex;align-items:flex-end;padding:20px;overflow:auto;gap:5px}
-.trend>div{flex:1;min-width:19px;text-align:center;font-size:12px}
-.trend i{background:var(--t);display:block;max-width:45px;border-radius:7px;margin:0 auto 6px}
 .prompt{font:600 clamp(26px,4vw,42px)/1.35 Georgia;text-align:center;padding:7vh 0}
 .download{display:block;text-align:center;line-height:46px}
 #study,dialog.word-card{touch-action:manipulation}
@@ -837,6 +833,26 @@ dialog.word-card {
 .word-card .sounding svg { animation: wordPulse .55s infinite alternate }
 @keyframes wordPulse { to { opacity: .4; transform: scale(.78) } }
 .night .word-card { background: #232e37; color: #eef5f5 }
+
+.study-goal { background:linear-gradient(115deg,#075655,#087b71);color:white;padding:14px 24px 20px;border-radius:23px }
+.study-goal small {color:#dcf6ee}
+.study-goal progress {accent-color:#9debd1}
+.study-goal .bar:last-child {margin-top:14px;border-top:1px solid #ffffff40;padding-top:14px}
+.dashboard .bar {gap:10px;overflow-wrap:anywhere}
+.dashboard .bar button,.dashboard .cell small {flex:none;white-space:nowrap}
+.study-grid,.metrics {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}
+.metrics h3 {margin:6px 0;color:var(--t);font-size:21px}
+.trend {display:flex;align-items:end;margin:20px 0 10px}
+.trend button {display:flex;flex:1;min-width:0;padding:0;height:120px;justify-content:end;flex-direction:column;font-size:12px}
+.trend i {display:block;width:80%;max-width:44px;background:var(--t);border-radius:6px 6px 0 0;margin-bottom:5px}
+.calendar,.forecast {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;gap:5px;margin:12px 0}
+.forecast {padding:10px}
+.calendar button {padding:0;border-radius:10px;background:#82999912}
+.calendar .heat1 {background:#c2eee3;color:#164d49}
+.calendar .heat2 {background:#54c0ad;color:#083934}
+.calendar .heat3 {background:#08746c;color:white}
+@media(min-width:760px){.metrics {grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media(max-width:660px){.study-grid {grid-template-columns:1fr}.dashboard .pad {padding:14px}.forecast small {font-size:11px}.study-goal {padding:14px}}
 </style></head>
 <body><main><div id="content"></div></main>
 <input id="file" type="file" accept=".zip,application/zip" hidden><div id="toast" role="status"></div><div id="import-status" class="import-overlay" role="status" aria-live="polite" hidden><div class="import-card"><div class="import-message"></div><p class="import-detail"></p><progress hidden></progress><button class="import-close" type="button" hidden>关闭</button></div></div><script>
@@ -1628,7 +1644,7 @@ function prefs() {
     label('显示') +
     card(go('阅读背景与字号', 'options(5)')) +
     label('数据与存储') +
-    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.5.1')) +
+    card(go('备份与恢复','backupPanel()')+go('显示与播放辅助','extras()')+go('录音空间', 'storage()', space()) + go('关于英语书架', 'showAbout()', 'v0.6.0')) +
     label('学习数据仅保存在当前设备') +
     '</div>' +
     nav(3)
@@ -2461,7 +2477,7 @@ document.onvisibilitychange = () => {
 window.onpagehide = () => { if (wordDialog.open) closeWord(false); halt(); discardAudio(); };
 </script><script>
 let lastPrefs='',learn={words:{},schedule:{},events:{},session:null,settingsTime:0},period=7,revealed=false,wordFilter='',lastAction=Date.now(),lastTick=Date.now(),pendingSeconds=0,timeKind='',timeKey=''
-const packPrefs=()=>({cfg:C,mode:S.mode,fav:S.fav,done:S.done,sort:S.sort,playback:S.playback})
+const packPrefs=()=>({goal:S.goal,cfg:C,mode:S.mode,fav:S.fav,done:S.done,sort:S.sort,playback:S.playback})
 async function loadLearning(){
  lastPrefs=JSON.stringify(packPrefs());const stored=await ShelfStorage.request(db.transaction('learning').objectStore('learning').get('state'))
  if(stored){learn=stored;learn.events=Object.fromEntries((await ShelfStorage.request(db.transaction('events').objectStore('events').getAll())).map(({uuid,...v})=>[uuid,v]));S=learn.prefs;C=S.cfg;mode=S.mode;delete learn.prefs;lastPrefs=JSON.stringify(packPrefs())}
@@ -2476,9 +2492,9 @@ function day(n=0,now=new Date()){
  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()+n)
  return [d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-')
 }
-function eventLog(type,k,value=1){
+function eventLog(type,k,value=1,grade){
  const eventId=crypto.randomUUID()
- learn.events[eventId]={date:day(),type,k,value}
+ learn.events[eventId]={date:day(),type,k,value,grade}
  const tx=db.transaction('events','readwrite')
  tx.objectStore('events').put({uuid:eventId,...learn.events[eventId]})
  tx.onabort=()=>notify('统计保存失败，请检查可用空间')
@@ -2501,16 +2517,120 @@ setInterval(()=>{
 },1000)
 document.addEventListener('visibilitychange',()=>{if(document.hidden)flushTime();else lastAction=Date.now()})
 window.addEventListener('pagehide',flushTime)
+let trendType='time',monthOffset=0,weakBatch=[]
+const activities={listen:'纯听',audio:'原音播放',voice:'跟读录音',read:'静读估算'}
+function studyDuration(seconds){
+ const n=Math.round(seconds)
+ return [n>=3600?Math.floor(n/3600)+' 小时':'',n>=60&&n%3600>=60?Math.floor(n%3600/60)+' 分钟':'',n<60||n%60&&n<3600?n%60+' 秒':''].filter(Boolean).join(' ')
+}
+function studySummary(events,n){
+ const reviewed=new Set(),daily=new Map(),failures=new Map(),counts=new Map(),keys=new Map()
+ const start=day(1-n),today=day(),recent=day(-29)
+ for(const e of events){
+  if(e.date>today)continue
+  const timed=Object.hasOwn(activities,e.type)
+  if(timed||['review','round','take','complete'].includes(e.type)){
+   if(!daily.has(e.date))daily.set(e.date,{time:0,round:0,review:0})
+   const d=daily.get(e.date)
+   if(timed)d.time+=e.value
+   else if(e.type==='round'||e.type==='review')d[e.type]+=e.value
+  }
+  if(e.date===today&&e.type==='review')reviewed.add(e.k)
+  if(e.date>=recent&&e.type==='review'&&e.grade===0)failures.set(e.k,(failures.get(e.k)||0)+1)
+  if(e.date<start)continue
+  counts.set(e.type,(counts.get(e.type)||0)+e.value)
+  if(!keys.has(e.type))keys.set(e.type,new Set())
+  keys.get(e.type).add(e.k)
+ }
+ const total=t=>counts.get(t)||0,distinct=t=>keys.get(t)?.size||0
+ const seconds=i=>daily.get(day(i))?.time||0
+ const week=end=>Array.from({length:7},(_,i)=>seconds(end-i)).reduce((a,b)=>a+b,0)
+ let streak=0
+ while(daily.has(day((daily.has(today)?0:-1)-streak)))streak++
+ return {reviewed,daily,failures,total,distinct,streak,current:week(0),previous:week(-7),todayTime:seconds(0)}
+}
+function editGoal(){
+ sheet('每日学习目标',`<form class="pad" onsubmit="event.preventDefault();S.goal=this.minutes.valueAsNumber;save();closeSheet();paint()">
+ <label>每天学习多少分钟？<input class="search" name="minutes" type="number" required min="1" max="1440" value="${S.goal??30}"></label>
+ ${b('保存目标','void 0','primary')}</form>`)
+}
+function studyCalendar(daily){
+ const now=new Date(),first=new Date(now.getFullYear(),now.getMonth()+monthOffset,1)
+ const count=new Date(first.getFullYear(),first.getMonth()+1,0).getDate()
+ let cells='一二三四五六日'.split('').map(x=>'<small>'+x+'</small>').join('')
+ for(let i=0;i<count;i++){
+  const date=day(i,first),d=daily.get(date),min=(d?.time||0)/60
+  const level=!d?0:min<10?1:min<30?2:3
+  cells+=`<button class="heat${level}" style="${i?'':'grid-column:'+((first.getDay()+6)%7+1)}" ${date>day()?'disabled':''} onclick="toast('${date} · ${studyDuration(d?.time||0)} · 跟读 ${d?.round||0} 轮 · 复习 ${d?.review||0} 次')">${i+1}</button>`
+ }
+ return card('<div class="pad">'+bar(b('上月','monthOffset--;paint()','teal'),'<strong>'+first.getFullYear()+' 年 '+(first.getMonth()+1)+' 月</strong>'+b('下月',monthOffset?'monthOffset++;paint()':'','teal'))+
+ '<div class="calendar">'+cells+'</div>'+sub('颜色由浅到深对应有学习记录、满 10 分钟、满 30 分钟。点日期查看明细。')+'</div>')
+}
+function reviewInsights(failures){
+ const words=Object.keys(learn.words).filter(ref),sentences=S.fav.filter(ref)
+ const mastered=k=>done(k)||learn.schedule[k]?.mastered
+ const pending=[...words,...sentences].filter(k=>!mastered(k))
+ const weak=pending.filter(k=>failures.get(k)>=2).sort((a,b)=>failures.get(b)-failures.get(a))
+ const group=(title,items)=>{
+  const known=items.filter(mastered).length,newCount=items.filter(k=>!mastered(k)&&!learn.schedule[k]).length
+  return '<div class="pad"><strong>'+title+' · '+items.length+'</strong><progress value="'+known+'" max="'+(items.length||1)+'"></progress>'+sub('未复习 '+newCount+' · 巩固中 '+(items.length-known-newCount)+' · 已掌握 '+known)+'</div>'
+ }
+ const forecast=Array.from({length:7},(_,i)=>{
+  const date=day(i+1)
+  return '<div><strong>'+pending.filter(k=>learn.schedule[k]?.due===date).length+'</strong><br>'+sub(date.slice(5).replace('-','/'))+'</div>'
+ }).join('')
+ weakBatch=weak.slice(0,5)
+ const left=activeBatch().length
+ const action=!left&&weak.length?b('专项复习 · '+Math.min(5,weak.length)+' 条','batch(weakBatch.slice())','primary'):''
+ const list=weak.slice(0,5).map(k=>bar(k.startsWith('w:')?h(learn.words[k].text):item(k).text,sub(failures.get(k)+' 次'),'cell')).join('')
+ return {weak,html:label('当前掌握情况 · 可用教材')+'<div class="study-grid">'+card(group('生词',words))+card(group('收藏句子',sentences))+'</div>'+
+ label('未来 7 天到期 · 按当前计划，不含今天和逾期')+card('<div class="forecast">'+forecast+'</div>')+
+ label('薄弱内容 · 近 30 天至少两次选择「再练练」')+card(bar(sub(weak.length?'共 '+weak.length+' 条，优先练习次数最多的前 5 条'+(left?'，请先完成本轮':''):'暂无重复难点，仅统计已记录评分的复习。'),weak.length?action:'','pad')+list)}
+}
 function stats(){
- const since=day(1-period),today=day();const entries=Object.values(learn.events).filter(e=>e.date>=since&&e.date<=today)
- const total=(type,list=entries)=>list.reduce((a,e)=>a+(type.includes(e.type)?e.value:0),0)
- const times=['audio','listen','voice','read']
- const metric=(t,v)=>card('<div class="pad"><h2>'+v+'</h2>'+sub(t)+'</div>')
- const days=Array.from({length:period},(_,i)=>{const date=day(i+1-period);return total(times,entries.filter(e=>e.date==date))})
- const distinct=t=>new Set(entries.filter(e=>e.type==t).map(e=>e.k)).size
- return header('我的学习')+'<div class="body narrow"><div class="seg">'+[1,7,30].map(n=>b(n===1?'今天':'近 '+n+' 天',`period=${n};paint()`,period===n?'yes':'')).join('')+'</div>'+label('学习记录 · 按本地日期')+'<div class="metrics">'+
- metric('学习时长（含静读估算）',Math.round(total(times))+' 秒')+metric('纯听时长',Math.round(total(['listen']))+' 秒')+metric('跟读句数 / 练习轮数',distinct('round')+' / '+total(['round']))+metric('复习条目 / 次数',distinct('review')+' / '+total(['review']))+metric('新增生词 / 收藏',total(['word'])+' / '+total(['favorite']))+metric('有效录音',total(['take']))+metric('完成集数 / 次数',distinct('complete')+' / '+total(['complete']))+metric('新增掌握',total(['master']))+'</div>'+
- label('每日学习时间 · 秒')+card('<div class="trend">'+days.map((n,i)=>`<div title="${day(i+1-period)} · ${Math.round(n)} 秒"><i style="height:${2+n/Math.max(1,...days)*90}px"></i>${day(i+1-period).slice(-2)}</div>`).join('')+'</div>')+label('教材总进度')+card(titles.map((t,a)=>bar(t,sub(eps[a].filter((_,e)=>S.progress[a]?.[e]?.end).length+' / '+eps[a].length+' 集'),'cell')).join('')||label('尚未导入教材'))+label('前台静读按最近 60 秒操作估算。跟读轮数表示练习流程完成，不代表发音正确。')+'</div>'+nav(2)
+ const s=studySummary(Object.values(learn.events),period)
+ const {total,distinct,current,previous,todayTime,daily}=s
+ const goal=S.goal??30,pct=Math.min(100,Math.floor(todayTime/(goal*60)*100))
+ const last=S.last,waiting=due(),left=activeBatch().length,words=waiting.filter(k=>k.startsWith('w:')).length
+ const resume=last?`B=${last[0]};enter(${last.slice(1).join(',')})`:"route('home')"
+ const review=left?'plan()':'batch(due().slice(0,5))'
+ const insights=reviewInsights(s.failures)
+ const advice=left?['本轮还有 '+left+' 条，接着上次的进度练习。','继续复习',review]:
+ waiting.length?['今天还有 '+waiting.length+' 条可复习，先练一组。','先练 '+Math.min(5,waiting.length)+' 条',review]:
+ insights.weak.length?['近期有反复忘记的内容，试试集中回忆。','练习难点','batch(weakBatch.slice())']:
+ current&&Array.from({length:7},(_,i)=>daily.get(day(-i))?.round).every(x=>!x)?['近 7 天还没有完成跟读，试着跟读 3 句。','去选课', "route('home')"]:
+ pct===100?['今天的目标已完成，可以回顾收藏的句子。','我的练习',"route('list')"]:
+ ['距离今日目标还有 '+studyDuration(goal*60-todayTime)+'。',last?'继续学习':'去书架',resume]
+ const compare=previous?'较前 7 天 '+(current>previous?'+':'')+Math.round((current/previous-1)*100)+'%':'前 7 天无时长记录'
+ const duration=Object.keys(activities).reduce((a,t)=>a+total(t),0)
+ const metric=(t,v,detail)=>card('<div class="pad">'+sub(t)+'<h3>'+v+'</h3>'+sub(detail)+'</div>')
+ const options=(items,selected,key)=>'<div class="seg">'+items.map(([v,t])=>b(t,`${key}=${key==='period'?v:`'${v}'`};paint()`,selected===v?'yes':'')).join('')+'</div>'
+ const series=Array.from({length:period},(_,i)=>{
+  const date=day(i+1-period)
+  return {date,value:daily.get(date)?.[trendType]||0}
+ })
+ const peak=Math.max(1,...series.map(x=>x.value))
+ const chart=series.map(({date,value},i)=>{
+  const text=date+' · '+(trendType==='time'?studyDuration(value):value+(trendType==='round'?' 轮':' 次'))
+  return `<button aria-label="${text}" onclick="toast('${text}')"><i style="height:${value/peak*94}px"></i>${period<=7||i%5===0||i===period-1?date.slice(-2):'&nbsp;'}</button>`
+ }).join('')
+ const distribution=Object.entries(activities).map(([k,t])=>bar(t,sub(studyDuration(total(k))+' · '+(duration?Math.round(total(k)/duration*100):0)+'%'))+`<progress max="${duration||1}" value="${total(k)}"></progress>`).join('')
+ return header('我的学习')+'<div class="body narrow dashboard">'+
+ '<section class="study-goal">'+bar('<strong>今日学习 · '+pct+'%</strong>',b('调整目标','editGoal()'))+
+ '<h2>'+studyDuration(todayTime)+' / '+goal+' 分钟</h2><progress max="100" value="'+pct+'"></progress>'+
+ sub('连续学习 '+s.streak+' 天 · 累计 '+daily.size+' 天')+bar(advice[0],b(advice[1],advice[2],'soft'))+'</section>'+
+ '<div class="study-grid">'+card(bar('<div><strong>待复习 '+waiting.length+' 条</strong><br>'+sub('生词 '+words+' · 句子 '+(waiting.length-words))+'<br>'+sub('今日已复习 '+s.reviewed.size+' 条')+'</div>',b(left?'继续本轮':waiting.length?'选一组':'自由练习',left||waiting.length?'plan()':"route('list')",'teal'),'pad'))+
+ card(bar(last?'<div><strong>'+titles[last[0]]+'</strong><br>'+sub('第 '+(last[1]+1)+' 集 · 第 '+(last[2]+1)+' 页')+'</div>':'从教材开始',b(last?'继续阅读':'选教材',resume,'teal'),'pad'))+'</div>'+
+ label('学习概览')+options([[1,'今天'],[7,'近 7 天'],[30,'近 30 天']],period,'period')+
+ '<div class="metrics">'+metric('学习时长',studyDuration(duration),'含静读估算')+metric('跟读句数',distinct('round')+' 句',total('round')+' 轮 · 录音 '+total('take')+' 次')+
+ metric('复习条目',distinct('review')+' 条',total('review')+' 次')+metric('新增掌握',total('master')+' 条','含手动标记')+'</div>'+
+ label('学习趋势 · 点柱查看数值')+card('<div class="pad">'+options([['time','时长'],['round','跟读轮数'],['review','复习次数']],trendType,'trendType')+'<div class="trend">'+chart+'</div>'+sub('近 7 天日均 '+studyDuration(current/7)+' · '+compare)+'</div>')+
+ label('时间分布与积累')+card('<div class="pad">'+distribution+sub('新增生词 '+total('word')+' · 新增收藏 '+total('favorite')+' · 完成 '+distinct('complete')+' 集，共 '+total('complete')+' 次')+'</div>')+
+ label('学习日历 · 本地日期')+studyCalendar(daily)+insights.html+
+ label('教材总进度')+card(titles.map((t,a)=>{
+  const n=eps[a].filter((_,e)=>S.progress[a]?.[e]?.end).length
+  return '<div class="pad">'+bar(t,b(n+' / '+eps[a].length+' 集',`openSeries(${a})`,'teal','next'))+`<progress max="${eps[a].length||1}" value="${n}"></progress></div>`
+ }).join('')||go('导入教材',"route('home')"))+label('静读按前台最近 60 秒操作估算。跟读轮数只记录流程完成情况。')+'</div>'+nav(2)
 }
 const intervals=[1,3,7,14,30]
 function gradePlan(prev={},grade,today=day()){
@@ -2550,7 +2670,7 @@ function rateCard(g){
  const schedule=learn.schedule[k]={...gradePlan(old,g),time:Date.now()}
  if(schedule.mastered){if(fav(k)&&!done(k))S.done.push(k);events.push(eventLog('master',k))}
  if(!g&&rest.length&&!retried.includes(k)){rest.splice(2,0,k);learn.retried=[...retried,k]}
- events.push(eventLog('review',k))
+ events.push(eventLog('review',k,1,g))
  }
  learn.session=rest;revealed=false;save()
  if(rest.length)paint();else route('list')
@@ -3035,6 +3155,7 @@ function checkBackup(data){
  const safe=k=>typeof k==='string'&&(k.startsWith('w:')?/^w:%5B[A-Za-z0-9%_.!()*~-]+%5D$/.test(k):sentence(k))
  check(data.app==='EnglishShelf'&&data.version===1&&Array.isArray(data.takes)&&Array.isArray(data.progress))
  const st=data.state,p=st.prefs
+ if(p.goal!==undefined)check(Number.isInteger(p.goal)&&p.goal>=1&&p.goal<=1440)
  if(st.pages!=null){
  check(record(st.pages))
  for(const [k,pages] of Object.entries(st.pages))check(Array.isArray(JSON.parse(k))&&Array.isArray(pages)&&pages.every(Number.isInteger))
@@ -3094,7 +3215,7 @@ async function restoreAll(file){
  }catch(e){panel.textContent='恢复失败 · '+e.message}
 }
 </script><script>
-const BUILD = 'af1f5fd38ed9';
+const BUILD = 'b7999aa24dfa';
 const sw = location.protocol !== 'file:' && window.isSecureContext && navigator.serviceWorker;
 let pendingBuild, registration, checking = false;
 
@@ -3108,7 +3229,7 @@ function showAbout() {
   const dialog = document.createElement('dialog');
   dialog.className = 'practice';
   dialog.innerHTML = `<header><strong>关于英语书架</strong><button>关闭</button></header>
-    <h2>英语书架 · v0.5.1</h2><p>构建版本 ${BUILD}</p>
+    <h2>英语书架 · v0.6.0</h2><p>构建版本 ${BUILD}</p>
     <p>原文点读 · 生词与间隔复习 · 学习备份</p>
     <output aria-live="polite"></output>
     <div><button class="accent" data-check>检查更新</button><button data-force>强制更新</button></div>

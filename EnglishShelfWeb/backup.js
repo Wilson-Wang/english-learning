@@ -66,6 +66,7 @@ function checkBackup(data){
  const safe=k=>typeof k==='string'&&(k.startsWith('w:')?/^w:%5B[A-Za-z0-9%_.!()*~-]+%5D$/.test(k):sentence(k))
  check(data.app==='EnglishShelf'&&data.version===1&&Array.isArray(data.takes)&&Array.isArray(data.progress))
  const st=data.state,p=st.prefs
+ if(p.goal!==undefined)check(Number.isInteger(p.goal)&&p.goal>=1&&p.goal<=1440)
  if(st.pages!=null){
  check(record(st.pages))
  for(const [k,pages] of Object.entries(st.pages))check(Array.isArray(JSON.parse(k))&&Array.isArray(pages)&&pages.every(Number.isInteger))
