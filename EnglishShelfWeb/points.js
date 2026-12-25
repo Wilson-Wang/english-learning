@@ -58,7 +58,13 @@ function attachPage(box){
   cancelPdfPress()
   const direction=ShelfCore.swipeDirection(tap.x,tap.y,e.clientX,e.clientY)
   if(direction){
-   if(P+direction>=0)move(direction)
+   if(direction===1 && !reviewing() && P+1===eps[B][E].length){
+    const resume=!!phase && !paused && effective()!==0
+    sheet('已到本集最后一页',card(
+     go('重学本集','closeSheet();move(-P,'+resume+')')+
+     (canPageForward()?go('学习下一集','closeSheet();move(1,'+resume+')'):'')
+    ))
+   }else if(P+direction>=0)move(direction)
    return
   }
   if(tap.moved || Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>14 ||
